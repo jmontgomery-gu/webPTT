@@ -1,0 +1,13 @@
+{
+  "chunk_longitude_min": 45,
+  "chunk_latitude_min": 22.5,
+  "chunk_longitude_max": 56.25,
+  "chunk_latitude_max": 33.75,
+  "quartile": 1,
+  "max_value": 65535,
+  "pix_per_deg": 512,
+  "sample_bits": 16,
+  "data_type": "int16",
+  "rows": 5760,
+  "columns": 5760
+}

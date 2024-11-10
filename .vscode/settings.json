@@ -1,0 +1,8 @@
+{
+  "liveServer.settings.https": {
+      "enable": true,
+      "cert": "D:\\Documents\\Work\\webmVTK\\localhost+1.pem",
+      "key": "D:\\Documents\\Work\\webmVTK\\localhost+1-key.pem",
+      "passphrase": "12345"
+  }
+}
