@@ -277,7 +277,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             );
             subtile_array.push(beta_tileParams);
         
-            if(subtile_array.length === 1){
+            if(subtile_array.length === 2){
                 console.log (`tile load complete:  ${subtile_array.length}`);
                 subtile_array.reverse();
                 newTiles = subtile_array;

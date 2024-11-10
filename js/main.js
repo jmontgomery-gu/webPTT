@@ -251,6 +251,9 @@ class tileInfo {
   }
 }
 
+// JCM: The panelSizeDeg has to be split into a W and H because the panels are not the same
+// aspect ratio in the two datasets.  This will allow us to get rid of the special case for 
+// the PanelHeight functions below.
 var moonData = {
   bodyName: "Moon",
   datasetName: "LOLA", 
@@ -282,7 +285,7 @@ var marsData = {
   imageNameHead: "megt",
   monochromeColor: [237.0 / 255.0, 167.0 / 255.0, 110.0 / 255.0],    // Pulled from image of mars
   useMono: 1.0,                       // 1.0 = true, 0.0 = false
-  panelSizeDeg: 45.0
+  panelSizeDeg: 45.0  
 };
 
 var curBodyData =  moonData;
@@ -333,7 +336,7 @@ function DpanelHeightLat(){
 function DpanelWidthLon(){
   let longitude = 2.0 * curBodyData.panelSizeDeg;
   if(curBodyData.datasetName === "MOLA"){
-    longitude = 45.0 ; // Mars longitude is 0-45 degrees
+    longitude = 90.0 ; // Mars longitude is 0-45 degrees
   }
   return longitude;
 }
@@ -1317,7 +1320,7 @@ function PrintAreaStatistics()
                           ", Lon: " + Math.max(areaRectVertices[0], areaRectVertices[6]).toFixed(2) + "]", 12);
     LogPrint("Box Area = " + (area / 1000000).toFixed(2) + " km^2", 12); 
     LogPrint("Ellipse Area = " + (ellipseArea / 1000000).toFixed(2) + " km^2", 12); 
-    LogPrint("Ellipse Volume (relative to average edge elevation) = " + (ellipseArea * (ellipseData.aveEdgeHeight - ellipseData.aveHeight) / 1000000000).toFixed(2) + " km^3", 12);
+    LogPrint("Ellipse Volume (relative to average edge elevation) = " + Math.abs(ellipseArea * (ellipseData.aveEdgeHeight - ellipseData.aveHeight) / 1000000000).toFixed(2) + " km^3", 12);
 
     // alert("Box Area = " + (area / 1000000).toFixed(2) + " km^2" + 
     //       "\nEllipse Area = " + (ellipseArea / 1000000).toFixed(2) + " km^2" + 
@@ -2244,7 +2247,8 @@ function initBuffers_nav() {
   var gridVerts = [];
   var gridIndices = [];
   var curIndex = 0;
-  for (var y = -90; y < 90.001; y += DpanelHeightLat()) {
+  var top = Math.floor(90 / DpanelHeightLat()) * DpanelHeightLat();  // Assume symmetric about equator
+  for (var y = -top; y < top + .001; y += DpanelHeightLat()) {
     gridVerts.push(0.0, y, 0.1);
     gridVerts.push(360.0, y, 0.1);
     gridIndices.push(curIndex, curIndex + 1);
@@ -2681,10 +2685,13 @@ function panelKey(latitude, longitude, latitudeSize, longitudeSize) {
 
 // This returns the lower-left coordinates of the panel.
 function panelCoords(key, latitudeSize, longitudeSize) {
-  var keyRow = Math.floor(key / 8);
-  var keyCol = key - keyRow * 8;
+  var nPanelsLongitude = Math.floor(360 / longitudeSize);
+  var keyRow = Math.floor(key / nPanelsLongitude);
+  var keyCol = key - keyRow * nPanelsLongitude;
 
-  return [90 - (keyRow + 1) * latitudeSize, keyCol * longitudeSize]; // We add one to keyRow to get the lower-left coordinate
+  var top = Math.floor(90 / latitudeSize) * latitudeSize;  // Assume we are centered at equator
+
+  return [top - (keyRow + 1) * latitudeSize, keyCol * longitudeSize]; // We add one to keyRow to get the lower-left coordinate
 }
 
 // This should take a panel number, call the persistent storage, and then for each of the jack-panels returned, call
@@ -2947,7 +2954,7 @@ async function initTextures_hiRes(newPanelKey) {
   var panelLatLon = panelCoords(curPanel, DpanelHeightLat(), DpanelWidthLon() ); // Remember, panels are defined with (lat, lon)
   viewCenter_hiRes[0] = panelLatLon[1] + DpanelWidthLon()  / 2.0; // but coordinate in OpenGL (like viewCenter) are (x, y) = (lon, lat)
   viewCenter_hiRes[1] = panelLatLon[0] + DpanelHeightLat() / 2.0;
-  viewSize_hiRes = panelSize_hiRes;
+  viewSize_hiRes = DpanelHeightLat() / 2;
 
   // Color Texture ... Need to only do this on the first pass.
   colorTex_hiRes = gl_hiRes.createTexture();

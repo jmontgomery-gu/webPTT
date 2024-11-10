@@ -83,8 +83,8 @@ export function sub_panels_from_lat_lon_LOLA(latitude, longitude){
  * 
  */
 export function sub_panels_from_lat_lon_MOLA(latitude, longitude){
-    /// JMconst SUB_PANEL_W_DEG = 90.0;
-    const SUB_PANEL_W_DEG = 45.0;
+    const SUB_PANEL_W_DEG = 90.0;
+    // const SUB_PANEL_W_DEG = 45.0;
     const SUB_PANEL_H_DEG = 44.0;
     const SUB_TILE_SIZE_W_DEG = 45.0;
     const SUB_TILE_SIZE_H_DEG = 44.0;
