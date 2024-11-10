@@ -10,7 +10,7 @@
  */
 async function getLabelFile(fname){
     // fetch label file
-    //const lbl_response = await fetch("http://localhost:5500/megt00n000hb.lbl");
+
     let lbl_file_name = fname + '.lbl';
     const lbl_response = await fetch("img/MOLA_data/meg128/" + lbl_file_name);
     const lbl_text = await lbl_response.text();
@@ -155,12 +155,6 @@ async function lbl_generateSlicedFileName(lbl_meta_data){
         }
     }
     
-    // for(let i=0; i < NUM_SEGMENTS_LAT; i++){
-
-    //     let prefix_filename = `${Math.abs(start_lat + i * seg_increment_lat)}${direction}_${Math.abs(start_lat + (i+1)*seg_increment_lat)}${direction}_`;
-    //     filename_lat.push(prefix_filename);
-
-    // }
 
      // compute longitude portion of file name
      let start_lon = lbl_meta_data.west_deg;
@@ -184,7 +178,7 @@ async function lbl_generateSlicedFileName(lbl_meta_data){
  *  * lbl_main_wwt -- 
  *      *-- downloads *.img
  *      *-- creates sub-panels
- *      *-- writes to persistant storage
+ *      *-- writes to persistent storage
  *      *-- calls read worker
  *  * lbl_main_rwt --
  *      *-- reads sub-tiles used to fulfill request to load HiRes panel
@@ -296,46 +290,3 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
 
     }
 }
-
-/* used during testing, no longer necessary
-let EX={};
-class tileInfo {
-    constructor(
-      sample_bits,
-      latitude_min,
-      latitude_max,
-      longitude_min,
-      longitude_max,
-      pix_per_deg,
-      columns,
-      rows,
-      max_integer_value,
-      data_type,
-      image_data
-    ) {
-      this.sample_bits = sample_bits;
-      this.latitude_min = latitude_min;
-      this.latitude_max = latitude_max;
-      this.longitude_min = longitude_min;
-      this.longitude_max = longitude_max;
-      this.pix_per_deg = pix_per_deg;
-      this.columns = columns;
-      this.rows = rows;
-      this.max_integer_value = max_integer_value;
-      this.data_type = data_type;
-      this.image_data = image_data;
-      this.vertex_buffer = null;
-      this.index_buffer = null;
-      this.vertexCount = 0;
-      this.tex_coord_buffer = null;
-      this.tex_object = null;
-      this.tex_inverted = false; // Should be false if the texture is not inverted.  NASA native .img files are inverted
-    }
-}
-
-// used the line below to call directly from a simple web-page
-// to test machinery. Commented out for integration
-
-
-lbl_load_resource_main("megt44s090hb",["88s_44s_90_135"]);
-*/
