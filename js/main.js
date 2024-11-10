@@ -3590,14 +3590,16 @@ function CreateProfileGraph(graphData) {
         })
     );
 
-    profileSlopePoints.push([-1000, 0, 0, 0]);
-    profileSlopePoints.push([-1000, 0, 0, 0]);
+    profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
+    profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
+    profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 5});  // One extra for the point that follows the cursor
     var profile_points = profile_svg.selectAll(".profilePoints")
       .data(profileSlopePoints)
       .attr("class", "profilePoints")
-      .attr("fill", "red")
-      .attr("cx", function (d) { return profile_xScale(d[0]) })
-      .attr("cy", function (d) { return profile_yScale(d[1]) });
+      .attr("fill", function(d) { return d.color })
+      .attr("r", function(d) { return d.size })
+      .attr("cx", function (d) { return profile_xScale(d.x) })
+      .attr("cy", function (d) { return profile_yScale(d.y) });
   
     slopeTooltip = profile_svg.append("g");
     const text = slopeTooltip.selectAll("text")
@@ -3616,18 +3618,24 @@ function CreateProfileGraph(graphData) {
     document.onclick = (e) => {
       if (e.target.id == "graph_div")
       {
+        if (nSlopePoints == 2)
+        {
+          nSlopePoints = 0;
+          profileSlopePoints[0] = [-1000, 0, 0, 0];
+          profileSlopePoints[1] = [-1000, 0, 0, 0];
+        }
         slopeInitialized = true;
         var d = d3.pointer(e, svg.node());
         var px = (profile_xScale.invert(d[0] - marginLeft));
         var py = (profile_yScale.invert(d[1] - marginTop));
-        console.log(e.target.id);
-        console.log((px) + ", " + (py));
+        // console.log(e.target.id);
+        // console.log((px) + ", " + (py));
   
         let i = 0;
         while(profileGraphPoints[i][0] < px)
           i++;
   
-        profileSlopePoints[nSlopePoints] = profileGraphPoints[i];
+        profileSlopePoints[nSlopePoints] = { x: profileGraphPoints[i][0], y: profileGraphPoints[i][1], color: "red", size: 3 };
         nSlopePoints++;
   
         var pointGroup = profile_svg.selectAll("circle")
@@ -3637,18 +3645,18 @@ function CreateProfileGraph(graphData) {
           .append("circle")
           .attr("class", "profilePoints")
           .merge(pointGroup)
-          .attr("fill", "red")
-          .attr("r", 3.0)
+          .attr("fill", function(d) { return d.color })
+          .attr("r", function(d) { return d.size })
           .attr("class", "profilePoints")
-          .attr("cx", function(d) { return profile_xScale(d[0]) })
-          .attr("cy", function(d) { return profile_yScale(d[1]) })
+          .attr("cx", function(d) { return profile_xScale(d.x) })
+          .attr("cy", function(d) { return profile_yScale(d.y) })
           
         pointGroup.transition()
           .duration(100);
   
         if (nSlopePoints == 2)
         {
-          var slope = (profileSlopePoints[1][1] - profileSlopePoints[0][1]) / (1000 * (profileSlopePoints[1][0] - profileSlopePoints[0][0]));
+          var slope = (profileSlopePoints[1].y - profileSlopePoints[0].y) / (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x));
           // LogNewParagraph();
           // LogPrint("Profile:");
           let elev1 = getHeightFromTileArray(pathVerts[1], pathVerts[0]);  // pathVerts is a 1d array of triples
@@ -3658,8 +3666,8 @@ function CreateProfileGraph(graphData) {
           // LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(2) + ", Lon: " + (pathVerts[3]).toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 
           //          12, "yellow");
           LogPrint("Point-to-Point Slope:", 12);
-          let distPct1 = profileSlopePoints[0][0] / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
-          let distPct2 = profileSlopePoints[1][0] / (profileTotalDist / 1000.0);
+          let distPct1 = profileSlopePoints[0].x / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
+          let distPct2 = profileSlopePoints[1].x / (profileTotalDist / 1000.0);
           let lat1 = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct1;
           let lon1 = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct1;
           elev1 = getHeightFromTileArray(lat1, lon1);
@@ -3668,13 +3676,9 @@ function CreateProfileGraph(graphData) {
           elev2 = getHeightFromTileArray(lat2, lon2);
           LogPrint("Slope point 1: [Lat: " + lat1.toFixed(3) + ", Lon: " + lon1.toFixed(2) + ", Elev: " + elev1.toFixed(2) + "]", 24);
           LogPrint("Slope point 2: [Lat: " + lat2.toFixed(3) + ", Lon: " + lon2.toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 24);
-          LogPrint("Change in elevation: " + ((profileSlopePoints[1][1] - profileSlopePoints[0][1])).toFixed(2) + "m", 24);
-          LogPrint("Distance along surface: " + (1000 * (profileSlopePoints[1][0] - profileSlopePoints[0][0])).toFixed(2) + "m", 24);
+          LogPrint("Change in elevation: " + ((profileSlopePoints[1].y - profileSlopePoints[0].y)).toFixed(2) + "m", 24);
+          LogPrint("Distance along surface: " + (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x)).toFixed(2) + "m", 24);
           LogPrint("Slope: " + (slope).toFixed(2), 24); 
-
-          nSlopePoints = 0;
-          profileSlopePoints[0] = [-1000, 0, 0, 0];
-          profileSlopePoints[1] = [-1000, 0, 0, 0];
         }  
       }
     }
@@ -3685,36 +3689,35 @@ function CreateProfileGraph(graphData) {
         var d = d3.pointer(e, svg.node());
         var px = (profile_xScale.invert(d[0] - marginLeft));
         var py = (profile_yScale.invert(d[1] - marginTop));
-        console.log(e.target.id);
-        console.log((px) + ", " + (py));
+        // console.log(e.target.id);
+        // console.log((px) + ", " + (py));
   
         let i = 0;
         while(profileGraphPoints[i][0] < px)
           i++;
-  
-        let curPoint = profileGraphPoints[i];
-        curPoint[2] = 4.0;
-        curPoint[3] = "orange";
 
-        let distPct = curPoint[0] / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
+        profileSlopePoints[2].x = profileGraphPoints[i][0];
+        profileSlopePoints[2].y = profileGraphPoints[i][1];
+        profileSlopePoints[2].color = "orange";
+        profileSlopePoints[2].size = 4.0;
+
+        let distPct = profileGraphPoints[i][0] / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
         let lat = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct;
         let lon = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct;
         let elev = getHeightFromTileArray(lat, lon);
-
-        profile_svg.selectAll("cursorPoint").remove();
    
         var pointGroup = profile_svg.selectAll("circle")
-          .data([curPoint]);
+          .data(profileSlopePoints);
    
         pointGroup.enter()
           .append("circle")
-          .attr("class", "cursorPoint")
+          .attr("class", "profilePoints")
           .merge(pointGroup)
-          .attr("fill", "orange")
-          .attr("r", 5)
-          .attr("class", "cursorPoint")
-          .attr("cx", function(d) { return profile_xScale(d[0]) })
-          .attr("cy", function(d) { return profile_yScale(d[1]) })
+          .attr("fill", function(d) { return d.color })
+          .attr("r", function(d) { return d.size })
+          .attr("class", "profilePoints")
+          .attr("cx", function(d) { return profile_xScale(d.x) })
+          .attr("cy", function(d) { return profile_yScale(d.y) })
           
         pointGroup.transition()
           .duration(100);
@@ -3731,7 +3734,43 @@ function CreateProfileGraph(graphData) {
               .attr("fill", "white")
               .text(d => d));
       }
+      else if (profileSlopePoints[2].x != -1000.0)
+      {
+        profileSlopePoints[2].x = -1000.0;
+        profileSlopePoints[2].y = 0.0;
+        profileSlopePoints[2].color = "orange";
+        profileSlopePoints[2].size = 4.0;
+  
+        var pointGroup = profile_svg.selectAll("circle")
+          .data(profileSlopePoints);
+    
+        pointGroup.enter()
+          .append("circle")
+          .attr("class", "profilePoints")
+          .merge(pointGroup)
+          .attr("fill", function(d) { return d.color })
+          .attr("r", function(d) { return d.size })
+          .attr("class", "profilePoints")
+          .attr("cx", function(d) { return profile_xScale(d.x) })
+          .attr("cy", function(d) { return profile_yScale(d.y) })
+          
+        pointGroup.transition()
+          .duration(100);
+  
+        const text = slopeTooltip.selectAll("text")
+          .data([,])
+          .join("text")
+          .call(text => text
+            .selectAll("tspan")
+            .data(["", ""])
+            .join("tspan")
+              .attr("x", 10)
+              .attr("y", (_, i) => `${i * 1.1}em`)
+              .attr("fill", "white")
+              .text(d => d));
+      }
     }
+
     // const i = bisect(aapl, x.invert(d3.pointer(event)[0]));
     // tooltip.style("display", null);
     // tooltip.attr("transform", `translate(${x(aapl[i].Date)},${y(aapl[i].Close)})`);
