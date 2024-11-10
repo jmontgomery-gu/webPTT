@@ -1,3 +1,8 @@
+/**
+ * 
+ * @param {String} img_file_name  contains GRD XML file for selected GRD .IMG
+ * @returns {Object} meta data for PDS GRD file {min/max lon, min/max lat, ppd, etc.}
+ */
 async function getMetaData(img_file_name){
     const parser = new DOMParser();
     //const response = await fetch('../img/LOLA_data/ldem512/ldem_512_00n_45n_000_090.xml');
@@ -37,6 +42,11 @@ async function getMetaData(img_file_name){
         };
      }
 
+     /**
+      * 
+      * @param {Oject} file_meta_data -- meta data from processed GRD xml file
+      * @returns [[string], [string]] -- prefix sub-panels and post-fix sub-panels in degrees
+      */
      async function generateSlicedFileName(file_meta_data){
         // compute longitude_deltas
         const NUM_SEGMENTS_LON = 8;
