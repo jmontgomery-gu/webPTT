@@ -420,6 +420,7 @@ var slopeInitialized = false;
 var slopeTooltip;
 var xLimits = [];
 var yLimits = [];
+var curSlopeCursor = [];
 
 // Data for the area rectangle and ellipse
 var areaProgram = [];
@@ -1694,6 +1695,36 @@ function drawScene_hiRes() {
 
   // now index buffer object & draw
   gl_hiRes.drawArrays(gl_hiRes.LINE_STRIP, 0, pathVerts.length / 3);
+
+  ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
+  // Next, draw a circle around the point tracking the cursor on the height profile.  This point's 
+  // Lat & Lon are stored in profileSlopePoints[2] for now.  
+  ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+  if (profileSlopePoints[2].x != -1000.0)
+  {
+    console.log("Drawing Circle");
+    var circleVerts = [];
+    var radius = viewSize_hiRes / 50.0;  // Make the size of the circle a 
+    for (let i = 0; i <= 20; i++)
+    {
+      let angle = 2.0 * Math.PI * i / 20.0;
+      circleVerts.push(curSlopeCursor[0] + radius * Math.cos(angle), curSlopeCursor[1] + radius * Math.sin(angle), 0.2);
+    }
+    gl_hiRes.uniform3f(uLineColor, 1.0, 0.5, 0.0);
+
+    gl_hiRes.enableVertexAttribArray(vertexPosition);
+    gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, pathVertBuffer);
+    gl_hiRes.bufferData(
+      gl_hiRes.ARRAY_BUFFER,
+      new Float32Array(circleVerts),
+      gl_hiRes.STATIC_DRAW
+    ); //bind data to VBO
+    gl_hiRes.vertexAttribPointer(vertexPosition, 3, gl_hiRes.FLOAT, false, 0, 0);
+
+    // now index buffer object & draw
+    gl_hiRes.drawArrays(gl_hiRes.TRIANGLE_FAN, 0, circleVerts.length / 3);
+  }
 
   ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // Next, draw the ellipse.
@@ -3706,7 +3737,7 @@ function CreateProfileGraph(graphData) {
         profileSlopePoints[2].x = profileGraphPoints[i][0];
         profileSlopePoints[2].y = profileGraphPoints[i][1];
         profileSlopePoints[2].color = "orange";
-        profileSlopePoints[2].size = 4.0;
+        profileSlopePoints[2].size = 6.0;
 
         let distPct = profileGraphPoints[i][0] / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
         let lat = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct;
@@ -3740,6 +3771,9 @@ function CreateProfileGraph(graphData) {
               .attr("y", (_, i) => `${i * 1.1}em`)
               .attr("fill", "white")
               .text(d => d));
+
+        curSlopeCursor = [lon, lat];
+        drawScene_hiRes();
       }
       else if (profileSlopePoints[2].x != -1000.0)
       {
@@ -3775,6 +3809,8 @@ function CreateProfileGraph(graphData) {
               .attr("y", (_, i) => `${i * 1.1}em`)
               .attr("fill", "white")
               .text(d => d));
+        curSlopeCursor = [];
+        drawScene_hiRes();
       }
     }
 
@@ -3905,7 +3941,7 @@ function UpdateProfileGraph(graphData) {
     .duration(100)
     .attr("fill", "none")
     .attr("stroke", "yellow")
-    .attr("stroke-width", 1.5)
+    .attr("stroke-width", 2)
     .attr(
       "d",
       d3
