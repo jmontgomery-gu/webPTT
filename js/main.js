@@ -357,6 +357,8 @@ var viewSize_hiRes = 11.25;             // latitude spans 4 * viewSize and Longi
 var panRate_hiRes = viewSize_hiRes / 2.0;
 var zoomRate_hiRes = 1.0;
 var lastMouseLoc_hiRes = [0, 0];
+var zoomCenterX = 0;
+var zoomCenterY = 0;
 var panning_hiRes = false; // Booleans for mouse navigation interaction
 var zooming_hiRes = false;
 var tileArray = []; // This will hold arrays of texture panel data, starting with the panel's json data,
@@ -454,6 +456,7 @@ function selectBody(bodyData)
   fetchLowResMap(gl_hiRes, previewTexObj);
   initBuffers_nav();
   initUniforms_nav(gl_nav);
+  ClearPlots();
   drawScene_hiRes();
   drawScene_nav();
 }
@@ -893,6 +896,8 @@ function addCanvas() {
     {
       if (curMode == navMode) {
         lastMouseLoc_hiRes = [event.clientX, event.clientY];
+        zoomCenterX = event.clientX;
+        zoomCenterY = event.clientY;
         if (event.shiftKey) zooming_hiRes = true;
         else panning_hiRes = true;
       } else if (curMode == profileMode) {
@@ -1017,13 +1022,14 @@ function addCanvas() {
           // ToDo: Limit the movement to the current panel.   
           lastMouseLoc_hiRes = [event.clientX, event.clientY];
         } else if (zooming_hiRes) {
-          var amount = (event.clientY - lastMouseLoc_hiRes[1]) / 100.0;
-          viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
-          if (viewSize_hiRes > DpanelHeightLat() / 2)
-          {
-            viewSize_hiRes = DpanelHeightLat() / 2;
-          }
-          panRate_hiRes = viewSize_hiRes / 2;
+          zoomViewAboutCursor(zoomCenterX, zoomCenterY, (event.clientY - lastMouseLoc_hiRes[1]) / 100.0);
+          // var amount = (event.clientY - lastMouseLoc_hiRes[1]) / 100.0;
+          // viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
+          // if (viewSize_hiRes > DpanelHeightLat() / 2)
+          // {
+          //   viewSize_hiRes = DpanelHeightLat() / 2;
+          // }
+          // panRate_hiRes = viewSize_hiRes / 2;
           lastMouseLoc_hiRes = [event.clientX, event.clientY];
         }
       } else if (curMode == profileMode) {
@@ -1207,16 +1213,81 @@ function addCanvas() {
     }
   });
 
+  function zoomViewAboutCursor(x, y, amount)
+  {
+    const rect = canvas_hiRes.getBoundingClientRect();
+    var lonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
+    var latMin = viewCenter_hiRes[1] - viewSize_hiRes;
+    var lon =
+      ((x - rect.left) / rect.width) * viewSize_hiRes * 4 +
+      lonMin;
+    var lat =
+      (1.0 - (y - rect.top) / rect.height) * viewSize_hiRes * 2 +
+      latMin;
+
+    var lonMax = viewCenter_hiRes[0] + viewSize_hiRes * 2;
+    var latMax = viewCenter_hiRes[1] + viewSize_hiRes;
+
+    var lonMaxPercent = (lonMax - lon) / (viewSize_hiRes * 2);
+    var latMaxPercent = (latMax - lat) / (viewSize_hiRes);
+    var lonMinPercent = (lon - lonMin) / (viewSize_hiRes * 2);
+    var latMinPercent = (lat - latMin) / (viewSize_hiRes);
+
+    viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
+    if (viewSize_hiRes > DpanelHeightLat() / 2)
+    {
+      viewSize_hiRes = DpanelHeightLat() / 2;
+    }
+    panRate_hiRes = viewSize_hiRes / 2;
+
+    lonMin = lon - lonMinPercent * viewSize_hiRes * 2;
+    latMin = lat - latMinPercent * viewSize_hiRes;
+    lonMax = lon + lonMaxPercent * viewSize_hiRes * 2;
+    latMax = lat + latMaxPercent * viewSize_hiRes;
+
+    viewCenter_hiRes[0] = (lonMax + lonMin) / 2;
+    viewCenter_hiRes[1] = (latMax + latMin) / 2;
+  }
+
   canvas_hiRes.addEventListener("wheel", (event) => {
     if (curMode == navMode) {
       event.preventDefault();
-      var amount = event.deltaY / 1000.0;
-      viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
-      if (viewSize_hiRes > DpanelHeightLat() / 2)
-      {
-        viewSize_hiRes = DpanelHeightLat() / 2;
-      }
-      panRate_hiRes = viewSize_hiRes / 2;
+
+      zoomViewAboutCursor(event.clientX, event.clientY, event.deltaY / 1000.0);
+      // const rect = canvas_hiRes.getBoundingClientRect();
+      // var lonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
+      // var latMin = viewCenter_hiRes[1] - viewSize_hiRes;
+      // var lon =
+      //   ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
+      //   lonMin;
+      // var lat =
+      //   (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
+      //   latMin;
+
+      // var lonMax = viewCenter_hiRes[0] + viewSize_hiRes * 2;
+      // var latMax = viewCenter_hiRes[1] + viewSize_hiRes;
+
+      // var lonMaxPercent = (lonMax - lon) / (viewSize_hiRes * 2);
+      // var latMaxPercent = (latMax - lat) / (viewSize_hiRes);
+      // var lonMinPercent = (lon - lonMin) / (viewSize_hiRes * 2);
+      // var latMinPercent = (lat - latMin) / (viewSize_hiRes);
+
+      // var amount = event.deltaY / 1000.0;
+      // viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
+      // if (viewSize_hiRes > DpanelHeightLat() / 2)
+      // {
+      //   viewSize_hiRes = DpanelHeightLat() / 2;
+      // }
+      // panRate_hiRes = viewSize_hiRes / 2;
+
+      // lonMin = lon - lonMinPercent * viewSize_hiRes * 2;
+      // latMin = lat - latMinPercent * viewSize_hiRes;
+      // lonMax = lon + lonMaxPercent * viewSize_hiRes * 2;
+      // latMax = lat + latMaxPercent * viewSize_hiRes;
+
+      // viewCenter_hiRes[0] = (lonMax + lonMin) / 2;
+      // viewCenter_hiRes[1] = (latMax + latMin) / 2;
+
       event.stopPropagation();
     }
   });
@@ -3533,6 +3604,21 @@ function renderHeightProfile(gl, maxSize) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   // Now, draw rectangle with ellipse
+}
+
+function ClearPlots()
+{
+  pathVerts = [];
+  profileData = [];
+  areaRectDefined = false;
+   
+  profileSlopePoints = [];
+  profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
+  profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
+  profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 5});  // One extra for the point that follows the cursor
+  
+  UpdateProfileGraph([]);
+  drawScene_hiRes();
 }
 
 function CreateProfileGraph(graphData) {
