@@ -116,11 +116,9 @@ h3 {
   text-align: left;
   overflow: true;
 }
-
 .textureCanvas {
   display:none;
 }
-
 .form-popup {
   display: none;
   background-color: #101010;

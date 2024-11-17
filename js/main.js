@@ -659,6 +659,8 @@ function addCanvas() {
 
   // body.style.border = "1px solid red";
 
+  document.getElementById("imgDownload").setAttribute("style", "display:none");
+
   document
     .getElementById("imgNavigation")
     .setAttribute(
@@ -739,17 +741,20 @@ function addCanvas() {
   });
 
   document.getElementById("reliefStrength").addEventListener("input", (event) => {
-    curBodyData.hiresReliefScale = document.getElementById("reliefStrength").value;
+    moonData.hiresReliefScale = document.getElementById("reliefStrength").value;
+    marsData.hiresReliefScale = document.getElementById("reliefStrength").value;
     drawScene_hiRes();
   });
 
   document.getElementById("monochrome").addEventListener("input", (event) => {
-    curBodyData.useMono = true;
+    moonData.useMono = true;
+    marsData.useMono = true;
     drawScene_hiRes();
   });
 
   document.getElementById("falsecolor").addEventListener("input", (event) => {
-    curBodyData.useMono = false;
+    moonData.useMono = false;
+    marsData.useMono = false;
     drawScene_hiRes();
   });
 
@@ -968,6 +973,7 @@ function addCanvas() {
             0.4,
           ];
   
+          document.getElementById("imgDownload").setAttribute("style", "display:block");
           areaRectDefined = true;
           areaDefiningCorner = true;
         }
@@ -1318,6 +1324,7 @@ function addCanvas() {
         // Clear the rectangle and set the defined flag to false;
         areaRectVertices = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         areaEllipseVertices = [];
+        document.getElementById("imgDownload").setAttribute("style", "display:none");
         areaRectDefined = false;
         drawScene_hiRes();
       }
@@ -3610,6 +3617,7 @@ function ClearPlots()
 {
   pathVerts = [];
   profileData = [];
+  document.getElementById("imgDownload").setAttribute("style", "display:none");
   areaRectDefined = false;
    
   profileSlopePoints = [];
