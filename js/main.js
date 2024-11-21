@@ -122,6 +122,14 @@ class tileInfo {
     this.tex_coord_buffer = null;
     this.tex_object = null;
     this.tex_inverted = false; // Should be false if the texture is not inverted.  NASA native .img files are inverted
+
+    // ThreeD buffers.  These will hold the 3D mesh for the part of the selected area that lies within the 
+    // bounds of this tile
+    this.threeD_vertices = null;
+    this.threeD_texCoord = null;
+    this.threeD_indices = null;
+    this.segLonRes = 1000; // The number of vertices horizontally and vertically in the area patch for 3D rendering.
+    this.segLatRes = 1000;
   }
 
   initializeOpenGLBuffer(gl) {
@@ -243,11 +251,118 @@ class tileInfo {
     // mat4.identity(pMatrix);
   }
 
+  // Functions for a 3D rendering of a selected area patch on the surface
+  setupTileAreaMesh(gl, lonMin, latMin, lonMax, latMax)
+  {
+    this.releaseTile3DResources();
+    
+    if (lonMin > this.longitude_max || lonMax < this.longitude_min || latMin > this.latitude_max || latMax < this.latitude_min)
+      return;
+
+    // Compute the boundaries of the part of the 3D area that is contained in this tile
+    var segLonMin = Math.max(this.longitude_min, lonMin);
+    var segLonMax = Math.min(this.longitude_max, lonMax);
+    var segLatMin = Math.max(this.latitude_min, latMin);
+    var segLatMax = Math.min(this.latitude_max, latMax);
+
+    var uMin = (segLonMin - this.longitude_min) / (this.longitude_max - this.longitude_min);
+    var uMax = (segLonMax - this.longitude_min) / (this.longitude_max - this.longitude_min);
+    var vMin = (segLatMin - this.latitude_min) / (this.latitude_max - this.latitude_min);
+    var vMax = (segLatMax - this.latitude_min) / (this.latitude_max - this.latitude_min);
+    
+    // Make this portion of the area patch a 500x500 mesh 
+    var lonRes = this.segLonRes, latRes = this.segLatRes;
+
+    var texCoords = new Float32Array(lonRes * latRes * 2);  // 2-coords per vert
+    var uStep = (uMax - uMin) / (lonRes - 1);
+    var vStep = (vMax - vMin) / (latRes - 1);
+    var count = 0;
+    for (let v = vMin; v < vMax + vStep / 2.0; v += vStep)
+    {
+      for (let u = uMin; u < uMax + uStep / 2.0; u += uStep)
+      {
+        texCoords[count++] = u;
+        texCoords[count++] = (this.tex_inverted ? 1.0 - v : v); 
+      }
+    }
+
+    var vertices = new Float32Array(lonRes * latRes * 3); 
+    let lonStep = (segLonMax - segLonMin) / (lonRes - 1);
+    let latStep = (segLatMax - segLatMin) / (latRes - 1);
+    count = 0; 
+    for (let lat = segLatMin; lat < segLatMax + latStep / 2.0; lat += latStep)
+    {
+      for (let lon = segLonMin; lon < segLonMax + lonStep / 2.0; lon += lonStep)
+      {
+        vertices[count++] = lon;
+        vertices[count++] = lat;
+        vertices[count++] = 0.0;
+      }
+    }
+
+    // create indices, order of vertices to use in creating triangles
+    var indices = new Uint32Array((lonRes - 1) * (latRes - 1) * 6);  // Two triangles making a quad at each vertex (but last)
+    count = 0;
+    for (let j = 0; j < latRes - 1; j++)
+    {
+      for (let i = 0; i < lonRes - 1; i++)
+      {
+        let base = lonRes * j;
+        indices[count++] = (base + i) * 1;       
+        indices[count++] = (base + i + lonRes + 1) * 1;
+        indices[count++] = (base + i + lonRes) * 1;
+
+        indices[count++] = (base + i + lonRes + 1) * 1;
+        indices[count++] = (base + i) * 1;
+        indices[count++] = (base + i + 1) * 1;
+      }
+    } 
+  
+    // texture coords
+    this.threeD_texCoord = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.threeD_texCoord);
+    gl.bufferData(gl.ARRAY_BUFFER, texCoords, gl.STATIC_DRAW);
+
+    // now we have the vertices and indices we can create the vertex and indice buffer objects
+    // used by GLSL
+    this.threeD_vertices = gl.createBuffer(); // create the vertex buffer object handle
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.threeD_vertices); // bind vertex buffer object handle
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null); // done with vbo, so unbind
+
+    //  create, bind index buffer
+    this.threeD_indices = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.threeD_indices);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+  }
+
+  releaseTile3DResources(gl)
+  {
+    if (this.threeD_indices != null)
+    {
+      gl.deleteBuffer(this.threeD_indices);
+      this.threeD_indices = null;
+    }
+    if (this.threeD_vertices != null)
+    {
+      gl.deleteBuffer(this.threeD_vertices);
+      this.threeD_vertices = null;
+    }
+    if (this.threeD_texCoord != null)
+    {
+      gl.deleteBuffer(this.threeD_texCoord);
+      this.threeD_texCoord = null;
+    }
+  }
+
   releaseOpenGLBuffers(gl) {
     gl.deleteTexture(this.tex_object);
     gl.deleteBuffer(this.vertex_buffer);
     gl.deleteBuffer(this.index_buffer);
     gl.deleteBuffer(this.tex_coord_buffer);
+
+    this.releaseTile3DResources(gl);
   }
 }
 
@@ -366,7 +481,10 @@ var tileArray = []; // This will hold arrays of texture panel data, starting wit
                     //
                     // {sample_bits, latitude_min, latitude_max, longitude_min, longitude_max,
                     //  pix_per_deg, columns, rows, max_integer_value, data_type,
-                    //  image_data, vertex_buffer, index_buffer, tex_coord_buffer, tex_object}
+                    //  image_data, vertex_buffer, index_buffer, tex_coord_buffer, tex_object}  
+var threeD_azimuth = -45;
+var threeD_altitude = 30;
+var rotating3D = false;
 
 // Data for low-resolution preview
 var previewTexObj = null;
@@ -378,6 +496,7 @@ const navMode = 1;
 const profileMode = 2;
 const areaMode = 3;
 var curMode = navMode;
+var rendering3D = false;
 
 // Data for the text banners in the hi-res window
 var bannerVertexBuffer = null;
@@ -660,6 +779,7 @@ function addCanvas() {
   // body.style.border = "1px solid red";
 
   document.getElementById("imgDownload").setAttribute("style", "display:none");
+  document.getElementById("imgAreaThreeD").setAttribute("style", "display:none");
 
   document
     .getElementById("imgNavigation")
@@ -850,6 +970,12 @@ function addCanvas() {
     SaveRectangle();
   });
 
+  imgAreaThreeD.addEventListener("click", (event) => {
+    rendering3D = !rendering3D;
+    setupAreaMesh(gl_hiRes);
+    drawScene_hiRes();
+  });
+
   canvas_nav.addEventListener("click", (event) => {
     if (event.button == 0)
     {
@@ -943,62 +1069,71 @@ function addCanvas() {
           }
         }
       } else if (curMode == areaMode) {
-        const rect = canvas_hiRes.getBoundingClientRect();
-        var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-        var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
-        var longitude =
-          ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
-          viewLonMin;
-        var latitude =
-          (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
-          viewLatMin;
-  
-        if (!areaRectDefined)
+        if (!rendering3D)
         {
-          areaRectVertices = [
-            longitude,
-            latitude,
-            0.4,
-            longitude,
-            latitude,
-            0.4,
-            longitude,
-            latitude,
-            0.4,
-            longitude,
-            latitude,
-            0.4,
-            longitude,
-            latitude,
-            0.4,
-          ];
-  
-          document.getElementById("imgDownload").setAttribute("style", "display:block");
-          areaRectDefined = true;
-          areaDefiningCorner = true;
+          const rect = canvas_hiRes.getBoundingClientRect();
+          var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
+          var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
+          var longitude =
+            ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
+            viewLonMin;
+          var latitude =
+            (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
+            viewLatMin;
+    
+          if (!areaRectDefined)
+          {
+            areaRectVertices = [
+              longitude,
+              latitude,
+              0.4,
+              longitude,
+              latitude,
+              0.4,
+              longitude,
+              latitude,
+              0.4,
+              longitude,
+              latitude,
+              0.4,
+              longitude,
+              latitude,
+              0.4,
+            ];
+    
+            document.getElementById("imgDownload").setAttribute("style", "display:block");
+            document.getElementById("imgAreaThreeD").setAttribute("style", "display:block");
+            areaRectDefined = true;
+            areaDefiningCorner = true;
+          }
+          else
+          {
+            for (let i = 0; i < 3; i++)
+            {
+              var distLatLon = Math.sqrt(
+                (longitude - areaRectVertices[3*i]) ** 2 +
+                (latitude - areaRectVertices[3 * i + 1]) ** 2
+              );
+              var distScreen = (distLatLon / viewSize_hiRes) * rect.height;
+              // console.log("Distance: " + distScreen)
+              if (distScreen < 10) {
+                areaDraggingCorner = i;
+                break;
+              }
+            }
+            
+            if ((areaDraggingCorner == -1) && (longitude > areaRectVertices[0]) && (longitude < areaRectVertices[6]) && (latitude > areaRectVertices[1]) && (latitude < areaRectVertices[7]))
+            {
+              areaDraggingRect = true;
+              lastAreaLon = longitude;
+              lastAreaLat = latitude;
+    ``      }
+          }
         }
         else
         {
-          for (let i = 0; i < 3; i++)
-          {
-            var distLatLon = Math.sqrt(
-              (longitude - areaRectVertices[3*i]) ** 2 +
-              (latitude - areaRectVertices[3 * i + 1]) ** 2
-            );
-            var distScreen = (distLatLon / viewSize_hiRes) * rect.height;
-            // console.log("Distance: " + distScreen)
-            if (distScreen < 10) {
-              areaDraggingCorner = i;
-              break;
-            }
-          }
-          
-          if ((areaDraggingCorner == -1) && (longitude > areaRectVertices[0]) && (longitude < areaRectVertices[6]) && (latitude > areaRectVertices[1]) && (latitude < areaRectVertices[7]))
-          {
-            areaDraggingRect = true;
-            lastAreaLon = longitude;
-            lastAreaLat = latitude;
-  ``      }
+          rotating3D = true;
+          lastMouseLoc_hiRes = [event.clientX, event.clientY];
         }
       }
     }
@@ -1060,90 +1195,103 @@ function addCanvas() {
           renderHeightProfile(gl_hiRes, 1024);
         }
       } else if (curMode == areaMode) {
-        const rect = canvas_hiRes.getBoundingClientRect();
-        var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-        var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
-        var longitude =
-          ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
-          viewLonMin;
-        var latitude =
-          (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
-          viewLatMin;
-  
-        if (areaDefiningCorner)
+        if (!rendering3D)
         {
-          areaRectVertices[3] = longitude;
-          areaRectVertices[6] = longitude;
-          areaRectVertices[7] = latitude;
-          areaRectVertices[10] = latitude;
-  
-          computeInscribedEllipse();
-  
-          drawScene_hiRes();
-        }
-        else if (areaDraggingCorner >= 0)
-        {
-          if (areaDraggingCorner == 0)
-          {
-            areaRectVertices[0] = longitude;
-            areaRectVertices[1] = latitude;
-            areaRectVertices[4] = latitude;
-            areaRectVertices[9] = longitude;
-            areaRectVertices[12] = longitude;
-            areaRectVertices[13] = latitude;
-          }
-          else if (areaDraggingCorner == 1)
-          {
-            areaRectVertices[1] = latitude;
-            areaRectVertices[3] = longitude;
-            areaRectVertices[4] = latitude;
-            areaRectVertices[6] = longitude;
-            areaRectVertices[13] = latitude;
-          }
-          else if (areaDraggingCorner == 2)
+          const rect = canvas_hiRes.getBoundingClientRect();
+          var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
+          var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
+          var longitude =
+            ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
+            viewLonMin;
+          var latitude =
+            (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
+            viewLatMin;
+    
+          if (areaDefiningCorner)
           {
             areaRectVertices[3] = longitude;
             areaRectVertices[6] = longitude;
             areaRectVertices[7] = latitude;
             areaRectVertices[10] = latitude;
+    
+            computeInscribedEllipse();
+    
+            drawScene_hiRes();
           }
-          else if (areaDraggingCorner = 3)
+          else if (areaDraggingCorner >= 0)
           {
-            areaRectVertices[0] = longitue;
-            areaRectVertices[7] = latitude;
-            areaRectVertices[9] = longitude;
-            areaRectVertices[10] = latitude;
-            areaRectVertices[12] = longitude;
+            if (areaDraggingCorner == 0)
+            {
+              areaRectVertices[0] = longitude;
+              areaRectVertices[1] = latitude;
+              areaRectVertices[4] = latitude;
+              areaRectVertices[9] = longitude;
+              areaRectVertices[12] = longitude;
+              areaRectVertices[13] = latitude;
+            }
+            else if (areaDraggingCorner == 1)
+            {
+              areaRectVertices[1] = latitude;
+              areaRectVertices[3] = longitude;
+              areaRectVertices[4] = latitude;
+              areaRectVertices[6] = longitude;
+              areaRectVertices[13] = latitude;
+            }
+            else if (areaDraggingCorner == 2)
+            {
+              areaRectVertices[3] = longitude;
+              areaRectVertices[6] = longitude;
+              areaRectVertices[7] = latitude;
+              areaRectVertices[10] = latitude;
+            }
+            else if (areaDraggingCorner = 3)
+            {
+              areaRectVertices[0] = longitue;
+              areaRectVertices[7] = latitude;
+              areaRectVertices[9] = longitude;
+              areaRectVertices[10] = latitude;
+              areaRectVertices[12] = longitude;
+            }
+    
+            computeInscribedEllipse();
+    
+            drawScene_hiRes();
           }
-  
-          computeInscribedEllipse();
-  
-          drawScene_hiRes();
+          else if (areaDraggingRect)
+          {
+            const deltaLon = longitude - lastAreaLon;
+            const deltaLat = latitude - lastAreaLat;
+    
+            //alert("deltaLon = " + deltaLon + ", deltaLat = " + deltaLat);
+    
+            areaRectVertices[0] += deltaLon;
+            areaRectVertices[3] += deltaLon;
+            areaRectVertices[6] += deltaLon;
+            areaRectVertices[9] += deltaLon;
+            areaRectVertices[12] += deltaLon;
+    
+            areaRectVertices[1] += deltaLat;
+            areaRectVertices[4] += deltaLat;
+            areaRectVertices[7] += deltaLat;
+            areaRectVertices[10] += deltaLat;
+            areaRectVertices[13] += deltaLat;
+    
+            lastAreaLon = longitude;
+            lastAreaLat = latitude;
+    
+            computeInscribedEllipse();
+    
+            drawScene_hiRes();
+          }
         }
-        else if (areaDraggingRect)
+        else if (rotating3D)  // We are drawing 3D so rotate the camera
         {
-          const deltaLon = longitude - lastAreaLon;
-          const deltaLat = latitude - lastAreaLat;
-  
-          //alert("deltaLon = " + deltaLon + ", deltaLat = " + deltaLat);
-  
-          areaRectVertices[0] += deltaLon;
-          areaRectVertices[3] += deltaLon;
-          areaRectVertices[6] += deltaLon;
-          areaRectVertices[9] += deltaLon;
-          areaRectVertices[12] += deltaLon;
-  
-          areaRectVertices[1] += deltaLat;
-          areaRectVertices[4] += deltaLat;
-          areaRectVertices[7] += deltaLat;
-          areaRectVertices[10] += deltaLat;
-          areaRectVertices[13] += deltaLat;
-  
-          lastAreaLon = longitude;
-          lastAreaLat = latitude;
-  
-          computeInscribedEllipse();
-  
+          var distX = event.clientX - lastMouseLoc_hiRes[0];
+          threeD_azimuth -= distX / 10.0;
+          var distY = event.clientY - lastMouseLoc_hiRes[1];
+          threeD_altitude = Math.min(Math.max(threeD_altitude + distY / 10.0, -90.0), 90.0);
+          //alert("Rotating by " + event.clientX + " degrees");
+          lastMouseLoc_hiRes = [event.clientX, event.clientY];
           drawScene_hiRes();
         }
       }
@@ -1181,40 +1329,47 @@ function addCanvas() {
       }
       if (curMode == areaMode)
       {
-        // Reorder the rectangle vertices to make the first vertex the minimums and the third vertex are the maximums
-        var lonMin, lonMax, latMin, latMax;
-  
-        lonMin = lonMax = areaRectVertices[0]; // Remember, x = longitude
-        latMin = latMax = areaRectVertices[1];
-  
-        lonMin = Math.min(lonMin, Math.min(Math.min(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
-        latMin = Math.min(latMin, Math.min(Math.min(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
-        lonMax = Math.max(lonMin, Math.max(Math.max(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
-        latMax = Math.max(latMin, Math.max(Math.max(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
-  
-        areaRectVertices = [
-          lonMin,
-          latMin,
-          0.4,
-          lonMax,
-          latMin,
-          0.4,
-          lonMax,
-          latMax,
-          0.4,
-          lonMin,
-          latMax,
-          0.4,
-          lonMin,
-          latMin,
-          0.4,
-        ];
-  
-        areaDefiningCorner = false;
-        areaDraggingCorner = -1;
-        areaDraggingRect = false;
-  
-        computeInscribedEllipse();
+        if (!rendering3D)
+        {
+          // Reorder the rectangle vertices to make the first vertex the minimums and the third vertex are the maximums
+          var lonMin, lonMax, latMin, latMax;
+    
+          lonMin = lonMax = areaRectVertices[0]; // Remember, x = longitude
+          latMin = latMax = areaRectVertices[1];
+    
+          lonMin = Math.min(lonMin, Math.min(Math.min(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+          latMin = Math.min(latMin, Math.min(Math.min(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+          lonMax = Math.max(lonMin, Math.max(Math.max(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+          latMax = Math.max(latMin, Math.max(Math.max(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+    
+          areaRectVertices = [
+            lonMin,
+            latMin,
+            0.4,
+            lonMax,
+            latMin,
+            0.4,
+            lonMax,
+            latMax,
+            0.4,
+            lonMin,
+            latMax,
+            0.4,
+            lonMin,
+            latMin,
+            0.4,
+          ];
+    
+          areaDefiningCorner = false;
+          areaDraggingCorner = -1;
+          areaDraggingRect = false;
+          
+          computeInscribedEllipse();
+        }
+        else
+        {
+          rotating3D = false;
+        }
       }
     }
   });
@@ -1325,6 +1480,7 @@ function addCanvas() {
         areaRectVertices = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         areaEllipseVertices = [];
         document.getElementById("imgDownload").setAttribute("style", "display:none");
+        document.getElementById("imgAreaThreeD").setAttribute("style", "display:none");
         areaRectDefined = false;
         drawScene_hiRes();
       }
@@ -1599,11 +1755,16 @@ function getHeightFromTileArray(lat, lon)
   return curElev;
 }
 
-// 512
 /**
  * Render the high Resolution texture (8k x 8k == 512pix/degree)
  */
 function drawScene_hiRes() {
+  if (rendering3D)
+  {
+    drawScene_threeD();
+    return;
+  }
+
   gl_hiRes.useProgram(gpuProgram_hiRes);
   gl_hiRes.viewport(
     0,
@@ -2006,6 +2167,121 @@ function drawScene_hiRes() {
   gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, null);
 }
 
+function drawScene_threeD() {
+  gl_hiRes.useProgram(gpuProgram_hiRes);
+  gl_hiRes.viewport(
+    0,
+    0,
+    gl_hiRes.canvas.clientWidth,
+    gl_hiRes.canvas.clientHeight
+  );
+  gl_hiRes.clear(gl_hiRes.COLOR_BUFFER_BIT | gl_hiRes.DEPTH_BUFFER_BIT);
+  let aspect = gl_hiRes.canvas.width / gl_hiRes.canvas.height;
+
+  // used standard orth projection [-1, +1] adjusted for the canvas aspect ratio and then
+  // translated to look at the target point on the map
+  var pMatrix = mat4.create();
+  mat4.perspective(30, 2, 2, 1000, pMatrix);
+
+  var lonMin, lonMax, latMin, latMax;
+
+  lonMin = lonMax = areaRectVertices[0]; // Remember, x = longitude
+  latMin = latMax = areaRectVertices[1];
+
+  lonMin = Math.min(lonMin, Math.min(Math.min(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+  latMin = Math.min(latMin, Math.min(Math.min(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+  lonMax = Math.max(lonMin, Math.max(Math.max(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+  latMax = Math.max(latMin, Math.max(Math.max(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+
+  var size = Math.max(Math.sqrt((lonMax - lonMin)**2 + (latMax - latMin)**2) * Math.sin(30 * Math.PI / 180.0), 10.0);
+  var altRad = threeD_altitude * Math.PI / 180.0;
+  var azRad = threeD_azimuth * Math.PI / 180.0;
+  var eye = [(lonMin + lonMax) / 2.0 + size * Math.cos(azRad) * Math.cos(altRad), 
+             (latMin + latMax) / 2.0 + size * Math.sin(azRad) * Math.cos(altRad), 
+             size * Math.sin(altRad)];
+  var target = [(lonMin + lonMax) / 2.0, (latMin + latMax) / 2.0, 0.0];
+  var up = [0, 0, 1];
+  var mvMatrix = mat4.create();
+  mat4.lookAt(eye, target, up, mvMatrix);
+
+  gl_hiRes.uniformMatrix4fv(gpuProgram_hiRes.uMVMatrix, false, mvMatrix);
+  gl_hiRes.uniformMatrix4fv(gpuProgram_hiRes.uPMatrix, false, pMatrix);
+
+  // Need to re-do this because we will be using the same program for the high-resolution panels
+  // and the low-resolution preview. 
+  initUniforms_hiRes(gpuProgram_hiRes);
+  gl_hiRes.uniform1f(gpuProgram_hiRes.aHeightScale, 1.0);  // Turn on relief mapping
+  gl_hiRes.uniform2f(
+    gpuProgram_hiRes.aLongLatRange,
+    (lonMax - lonMin) / 2,
+    (latMax - latMin) / 2
+  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+
+
+  ///////////////////////////////////////////////////////////////////////////////////////////////////
+  // Now draw the tiles.  We loop through the tile array and draw each tile's geometry with
+  // its appropriate texture
+  ///////////////////////////////////////////////////////////////////////////////////////////////////
+  for (var i = 0; i < tileArray.length; i++) {
+    var tile = tileArray[i];
+
+    if (tile.threeD_vertices != null)
+    {
+      // Set up the vertex buffer and connect it to the vertexPosition attribute in GLSL
+      gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.threeD_vertices); // where to get data for drawing
+      gl_hiRes.vertexAttribPointer(
+        gpuProgram_hiRes.aVertexPosition,
+        3,
+        gl_hiRes.FLOAT,
+        false,
+        0,
+        0
+      );
+      gl_hiRes.enableVertexAttribArray(gpuProgram_hiRes.aVertexPosition); // we use vertexPosition in Code == aVertexPosition in GLSL
+
+      // Bind the tile's height texture
+      gl_hiRes.activeTexture(gl_hiRes.TEXTURE0);
+      gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, tile.tex_object);
+      gl_hiRes.uniform1i(gpuProgram_hiRes.uSampler, 0);
+
+      // Enable anisotropic filtering if available
+      if (anisotropy) {
+        var max = gl_hiRes.getParameter(
+          anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT
+        );
+        gl_hiRes.texParameterf(
+          gl_hiRes.TEXTURE_2D,
+          anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+          max
+        );
+      }
+
+      // Attach the vertex texture coordinates
+      gl_hiRes.enableVertexAttribArray(gpuProgram_hiRes.aVertexTextureCoords);
+      gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.threeD_texCoord);
+      gl_hiRes.vertexAttribPointer(
+        gpuProgram_hiRes.aVertexTextureCoords,
+        2,
+        gl_hiRes.FLOAT,
+        false,
+        0,
+        0
+      );
+
+      // Bind the color map
+      gl_hiRes.activeTexture(gl_hiRes.TEXTURE1);
+      gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, colorTex_hiRes);
+      gl_hiRes.uniform1i(gpuProgram_hiRes.uColorSampler, 1);
+      gl_hiRes.uniform1f(gpuProgram_hiRes.texScale, texScale_hiRes);
+
+      // now index buffer object & draw
+      gl_hiRes.bindBuffer(gl_hiRes.ELEMENT_ARRAY_BUFFER, tile.threeD_indices); // bind index buffer for drawing
+      gl_hiRes.drawElements(gl_hiRes.TRIANGLES, (tile.segLonRes - 1) * (tile.segLatRes - 1) * 6, gl_hiRes.UNSIGNED_INT, 0);
+      // gl_hiRes.drawElements(gl_hiRes.TRIANGLES, 100, gl_hiRes.UNSIGNED_INT, 0);
+    }
+  }
+}
+
 /*
  * Render the LOLA Navigation Map (2k x 1k == 4pix/degree)
  */
@@ -2184,6 +2460,7 @@ function initUniforms_nav(gpuProgram) {
   gl_nav.uniform2f(gpuProgram.aLongLatRange, 359.5 - 0.5, 89.5 - -89.5); // lonMax - lonMin, latMax - latMin
   gl_nav.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);  // Why are the units of the nav map different?
   gl_nav.uniform1f(gpuProgram.aReliefScale, curBodyData.navReliefScale);
+  gl_nav.uniform1f(gpuProgram.aHeightScale, 0.0);
   gl_nav.uniform3fv(gpuProgram.aLightDir, LightDir);
   gl_nav.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_nav.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
@@ -2199,6 +2476,7 @@ function initUniforms_hiRes(gpuProgram) {
   ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
+  gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
   gl_hiRes.uniform3fv(gpuProgram.aLightDir, LightDir);
   gl_hiRes.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_hiRes.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
@@ -2209,11 +2487,12 @@ function initUniforms_hiRes(gpuProgram) {
 function initUniforms_lowResPreview(gpuProgram) {
   gl_hiRes.uniform2f(
     gpuProgram.aLongLatRange,
-    359.5 - 0.5,
-    89.5 - -89.5
+    viewSize_hiRes * 2,
+    viewSize_hiRes
   ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
+  gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
   gl_hiRes.uniform3fv(gpuProgram.aLightDir, LightDir);
   gl_hiRes.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_hiRes.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
@@ -2256,6 +2535,7 @@ function initShaderVariables(gl, gpuProgram) {
     gpuProgram,
     "reliefScale"
   );
+  gpuProgram.aHeightScale = gl.getUniformLocation(gpuProgram, "heightScale");
   gpuProgram.aLightDir = gl.getUniformLocation(gpuProgram, "lightDir");
   gpuProgram.aMPerDegAtEq = gl.getUniformLocation(
     gpuProgram,
@@ -3618,6 +3898,7 @@ function ClearPlots()
   pathVerts = [];
   profileData = [];
   document.getElementById("imgDownload").setAttribute("style", "display:none");
+  document.getElementById("imgAreaThreeD").setAttribute("style", "display:none");
   areaRectDefined = false;
    
   profileSlopePoints = [];
@@ -4062,3 +4343,19 @@ function UpdateProfileGraph(graphData) {
     .attr("cy", function (d) { return profile_yScale(d[1]) });
 
 }
+
+function setupAreaMesh(gl)
+{
+  var lonMin, lonMax, latMin, latMax;
+
+  lonMin = lonMax = areaRectVertices[0]; // Remember, x = longitude
+  latMin = latMax = areaRectVertices[1];
+
+  lonMin = Math.min(lonMin, Math.min(Math.min(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+  latMin = Math.min(latMin, Math.min(Math.min(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+  lonMax = Math.max(lonMin, Math.max(Math.max(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
+  latMax = Math.max(latMin, Math.max(Math.max(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
+
+  tileArray.forEach((element) => element.setupTileAreaMesh(gl, lonMin, latMin, lonMax, latMax));
+}
+
