@@ -484,7 +484,9 @@ var tileArray = []; // This will hold arrays of texture panel data, starting wit
                     //  image_data, vertex_buffer, index_buffer, tex_coord_buffer, tex_object}  
 var threeD_azimuth = -45;
 var threeD_altitude = 30;
+var threeD_fov = 30;
 var rotating3D = false;
+var zooming3D = false;
 
 // Data for low-resolution preview
 var previewTexObj = null;
@@ -1132,7 +1134,10 @@ function addCanvas() {
         }
         else
         {
-          rotating3D = true;
+          if (event.shiftKey) 
+            zooming3D = true;
+          else
+            rotating3D = true;
           lastMouseLoc_hiRes = [event.clientX, event.clientY];
         }
       }
@@ -1289,8 +1294,15 @@ function addCanvas() {
           var distX = event.clientX - lastMouseLoc_hiRes[0];
           threeD_azimuth -= distX / 10.0;
           var distY = event.clientY - lastMouseLoc_hiRes[1];
-          threeD_altitude = Math.min(Math.max(threeD_altitude + distY / 10.0, -90.0), 90.0);
+          threeD_altitude = Math.min(Math.max(threeD_altitude + distY / 10.0, -89.9), 89.9);
           //alert("Rotating by " + event.clientX + " degrees");
+          lastMouseLoc_hiRes = [event.clientX, event.clientY];
+          drawScene_hiRes();
+        }
+        else if (zooming3D)
+        {
+          var distY = event.clientY - lastMouseLoc_hiRes[1];
+          threeD_fov = threeD_fov / (1.0 - distY / 1000.0);
           lastMouseLoc_hiRes = [event.clientX, event.clientY];
           drawScene_hiRes();
         }
@@ -1369,6 +1381,7 @@ function addCanvas() {
         else
         {
           rotating3D = false;
+          zooming3D = false;
         }
       }
     }
@@ -1415,42 +1428,16 @@ function addCanvas() {
       event.preventDefault();
 
       zoomViewAboutCursor(event.clientX, event.clientY, event.deltaY / 1000.0);
-      // const rect = canvas_hiRes.getBoundingClientRect();
-      // var lonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-      // var latMin = viewCenter_hiRes[1] - viewSize_hiRes;
-      // var lon =
-      //   ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
-      //   lonMin;
-      // var lat =
-      //   (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
-      //   latMin;
-
-      // var lonMax = viewCenter_hiRes[0] + viewSize_hiRes * 2;
-      // var latMax = viewCenter_hiRes[1] + viewSize_hiRes;
-
-      // var lonMaxPercent = (lonMax - lon) / (viewSize_hiRes * 2);
-      // var latMaxPercent = (latMax - lat) / (viewSize_hiRes);
-      // var lonMinPercent = (lon - lonMin) / (viewSize_hiRes * 2);
-      // var latMinPercent = (lat - latMin) / (viewSize_hiRes);
-
-      // var amount = event.deltaY / 1000.0;
-      // viewSize_hiRes *= 1 + amount * zoomRate_hiRes;
-      // if (viewSize_hiRes > DpanelHeightLat() / 2)
-      // {
-      //   viewSize_hiRes = DpanelHeightLat() / 2;
-      // }
-      // panRate_hiRes = viewSize_hiRes / 2;
-
-      // lonMin = lon - lonMinPercent * viewSize_hiRes * 2;
-      // latMin = lat - latMinPercent * viewSize_hiRes;
-      // lonMax = lon + lonMaxPercent * viewSize_hiRes * 2;
-      // latMax = lat + latMaxPercent * viewSize_hiRes;
-
-      // viewCenter_hiRes[0] = (lonMax + lonMin) / 2;
-      // viewCenter_hiRes[1] = (latMax + latMin) / 2;
-
       event.stopPropagation();
     }
+    else if (rendering3D)  // We are drawing 3D so rotate the camera
+    {
+      event.preventDefault();
+      threeD_fov = threeD_fov / (1.0 - event.deltaY / 2000.0);
+      drawScene_hiRes();
+      event.stopPropagation();
+    }
+
   });
 
   canvas_hiRes.addEventListener("dblclick", (event) => {
@@ -2181,7 +2168,7 @@ function drawScene_threeD() {
   // used standard orth projection [-1, +1] adjusted for the canvas aspect ratio and then
   // translated to look at the target point on the map
   var pMatrix = mat4.create();
-  mat4.perspective(30, 2, 2, 1000, pMatrix);
+  mat4.perspective(threeD_fov, 2, 2, 1000, pMatrix);
 
   var lonMin, lonMax, latMin, latMax;
 
