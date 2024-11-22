@@ -914,6 +914,7 @@ function addCanvas() {
         "style",
         "opacity:0.75; -moz-opacity:0.75; filter:alpha(opacity=75)"
       );
+    rendering3D = false;
   });
 
   imgProfile.addEventListener("click", (event) => {
@@ -936,6 +937,7 @@ function addCanvas() {
         "style",
         "opacity:0.75; -moz-opacity:0.75; filter:alpha(opacity=75)"
       );
+    rendering3D = false;
   });
 
   imgArea.addEventListener("click", (event) => {
@@ -958,6 +960,7 @@ function addCanvas() {
         "style",
         "opacity:1.0; -moz-opacity:1.0; filter:alpha(opacity=100)"
       );
+    rendering3D = false;
   });
 
   imgMars.addEventListener("click", (event) => {
@@ -1020,6 +1023,7 @@ function addCanvas() {
       initTextures_hiRes(
         panelKey(latitude, longitude, DpanelHeightLat(), DpanelWidthLon() )
       );
+      rendering3D = false;
     }
   });
 
