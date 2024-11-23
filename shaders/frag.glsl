@@ -35,8 +35,8 @@ void main(void)
 
     // We need to measure the clamped distance here on each so that we can properly calculate the 
     // slope on the
-     tex = clamp(vTextureCoord, texelWidth, 1.0 - texelWidth);
-    vec2 uvDeriv = vec2(dFdx(vTextureCoord.x) / 2.0, dFdy(vTextureCoord.y) / 2.0);
+    tex = clamp(vTextureCoord, texelWidth, 1.0 - texelWidth);
+    vec2 uvDeriv = max(vec2(dFdx(vTextureCoord.x) / 2.0, dFdy(vTextureCoord.y) / 2.0), vec2(texelWidth));
     vec2 coordX0 = clamp(tex - vec2(uvDeriv.x, 0.0), texelWidth, 1.0 - texelWidth);
     vec2 coordX1 = clamp(tex + vec2(uvDeriv.x, 0.0), texelWidth, 1.0 - texelWidth);
     vec2 coordY0 = clamp(tex - vec2(0.0, uvDeriv.y), texelWidth, 1.0 - texelWidth);
