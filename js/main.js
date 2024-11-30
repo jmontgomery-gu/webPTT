@@ -91,6 +91,37 @@ void main(void)
 }
 `;
 
+/**
+ * Create a custom event "valuechange" for monitoring percent download 
+ * for fetch'ed documents
+ */
+class Counter extends EventTarget {
+  constructor(initialValue = 0, initialFileSize = 2123366400) {
+    super();
+    this.value = initialValue;
+    this.percentComplete = 1;
+    this.finished_size = initialFileSize;
+  }
+
+  #emitChangeEvent() {
+    this.dispatchEvent(
+      new CustomEvent("valuechange", { detail: this.percentComplete })
+    );
+  }
+
+  increment(fsize) {
+    this.value += fsize;
+    this.percentComplete = (this.value / this.finished_size) * 100;
+    this.#emitChangeEvent();
+  }
+  setZero(newInitVal = 0, newInitFileSize = 2123366400 ){
+    this.value = newInitVal;
+    this.finished_size = newInitFileSize;
+    this.percentComplete = 1;
+    this.#emitChangeEvent();
+  }
+
+};
 class tileInfo {
   constructor(
     sample_bits,
@@ -556,6 +587,16 @@ var areaDefiningCorner = false;
 var areaDraggingCorner = -1;
 var areaDraggingRect = false;
 var lastAreaLon, lastAreaLat;
+
+// hack to see if I can get it to work
+// change after proof of concept
+//var counter_moon = new Counter(0, 2123366400);
+//var counter_mars = new Counter(0, 129761280);
+var counter = new Counter(0);
+document.querySelector("#downloadProgress").value = 0;
+counter.addEventListener("valuechange", (event) =>{
+  document.querySelector("#downloadProgress").value = event.detail;
+});
 
 function OnSettingsClose()
 {

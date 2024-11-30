@@ -99,6 +99,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
     let meta_data = await getMetaData(img_file_name);
     let tile_file_names = await generateSlicedFileName(meta_data);
 
+    counter.setZero();
     const main_cwt = new Worker("./js/worker_checkPanelExist.js");
     const main_wwt = new Worker("./js/worker_main.js");
     const main_rwt = new Worker('./js/worker_read.js');
@@ -119,12 +120,24 @@ export async function load_resources_main(img_file_name, subtile_file_names){
    
     // process write worker response 
     main_wwt.onmessage = async function(message){
+        if(message.data.mType === "Status"){
+            counter.increment(message.data.statusValue);
+            //console.log("posting event...");
+        }
+        else if(message.data.mType === "Complete"){
+            console.log("Download Complete.....");
+            counter.setZero();
+        }
+        else if(message.data.mType === "Finished"){
         const value1 = await message.data.files;
         const num_files = message.data.num_files;
-        console.log(value1);
-        console.log(num_files);
+            //console.log(value1);
+            //console.log(num_files);
         main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
+            console.log("main_wwt_onmesssage completed...");
         main_wwt.terminate();
+
+    }
 
     }
 
