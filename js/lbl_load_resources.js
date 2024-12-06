@@ -189,6 +189,8 @@ async function lbl_generateSlicedFileName(lbl_meta_data){
  */
 export async function lbl_load_resources_main(img_file_name="megt00n000hb", subtile_file_names=["44n_0n_0_45"]){
     console.log("Start Process..");
+    let marsFileSize = 129761280;
+
     /////////// extra added .lbl ////////////////
     let lbl_fname = img_file_name ;
     const re = await getLabelFile(lbl_fname);
@@ -203,6 +205,10 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     // generate slice names. They we be used to store processed gridded file
     let lbl_tile_file_names = await lbl_generateSlicedFileName(lbl_meta_data);
     
+    //
+    // init download byte counter filesize 129761280 
+    counter.setZero(0, marsFileSize);
+
     // create worker threads
     // 1. check if img file already downloaded 
     //    - calls the read worker thread if so
@@ -235,12 +241,21 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     //  -- calls Read worker thread once writing to OPFS is completed
     //
     lbl_main_wwt.onmessage = async function(message){
+        if(message.data.mType === "Status"){
+            counter.increment(message.data.statusValue);
+        }
+        else if(message.data.mType === "Complete"){
+            console.log("Download Complete.....");
+            counter.setZero(0, marsFileSize );
+        }
+        else if(message.data.mType === "Finished"){
         const value1 = await message.data.files;
         const num_files = message.data.num_files;
-        console.log(value1);
-        console.log(num_files);
+        //console.log(value1);
+        //console.log(num_files);
         lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
         lbl_main_wwt.terminate();
+        }
     }
 
     // Read Worker Thread

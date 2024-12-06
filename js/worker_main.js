@@ -39,11 +39,11 @@ async function writeData(meta_data, slice_name, tile_buff_stack){
  * @param {@type Object} xml_collection -- contains meta data for NASA File
  * @param {@type Array<Array<latitude-prefix>, Array<longitude-suffix>} param1 
  */
-async function getLDEM(xml_collection, [lat_prefix, long_suffix]){
+async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
     // fetch data
     let fname = xml_collection.filename;
-    const ldem_file_response = await fetch(`../img/LOLA_data/ldem512/${xml_collection.filename}.img`);
-    const ldem_raw_data = await ldem_file_response.arrayBuffer();
+
+    const ldem_raw_data = imageBuffer;
     // now store as
     let from_pos = 0;
     let to_pos = 0;
@@ -168,10 +168,29 @@ self.onmessage = async function(params){
 
     //let meta_data = await getMetaData();
     try{
-        const obj = await getLDEM(params.data.meta, params.data.filename_parts);
+        //const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
+        const origin = "https://127.0.0.1:5500/webPTT/img/LOLA_data/ldem512/";
+
+        // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
+        const filename = params.data.meta.filename + ".img";
+        let imageBuffer = new Uint8Array(2123366400);
+        let offset = 0;
+        let file_chunkSize = 0;
+        const uu = origin + filename;
+        const response = await fetch(uu);
+        for await(const file_chunk of response.body){
+            imageBuffer.set(file_chunk, offset);
+            offset += file_chunk.length;
+            file_chunkSize = file_chunk.length;
+            self.postMessage({mType: 'Status', statusValue: file_chunkSize })
+        }
+        self.postMessage({mType: "Complete"});
+        const obj = await getLDEM(params.data.meta, params.data.filename_parts, imageBuffer);
+        imageBuffer = null;
     }
     catch(err1){
             console.log(`Error from getLDEM():: ${err1}`);
+            imageBuffer = null;
             self.close();
     }
 
@@ -198,7 +217,8 @@ self.onmessage = async function(params){
         }
         console.log(`web worker thread: ${files}`);
 
-        self.postMessage({files : files, num_files: files.length});
+        self.postMessage({mType: "Finished", files : files, num_files: files.length});
+        //self.postMessage({files : files, num_files: files.length});
         self.close();
     }
     catch(err){
