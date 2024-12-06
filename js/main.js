@@ -699,7 +699,7 @@ function mymain() {
     });
 
   // render function
-  function drawloop() {
+  async function drawloop() {
     gl_nav.clear(gl_nav.COLOR_BUFFER_BIT | gl_nav.DEPTH_BUFFER_BIT);
     gl_nav.clearColor(0.0, 0.0, 0.0, 1.0); // black is clear color
     gl_nav.enable(gl_nav.DEPTH_TEST); // may not need this
@@ -713,6 +713,7 @@ function mymain() {
     drawScene_nav(gl_nav);
     drawScene_hiRes(gl_hiRes);
     requestAnimationFrame(drawloop);
+    // await new Promise(r => setTimeout(r, 100)); // Pause to avoid 100% gpu usage with a single instance of this!
   }
   /////
 }
