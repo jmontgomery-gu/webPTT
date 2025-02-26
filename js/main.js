@@ -109,11 +109,24 @@ class Counter extends EventTarget {
     );
   }
 
+  #emitDownloadStartEvent() {
+    this.dispatchEvent(
+      new CustomEvent("downloadStart", { detail: this.percentComplete })
+    );
+  }
+
+  #emitDownloadEndEvent() {
+    this.dispatchEvent(
+      new CustomEvent("downloadEnd", { detail: this.percentComplete })
+    );
+  }
+
   increment(fsize) {
     this.value += fsize;
     this.percentComplete = (this.value / this.finished_size) * 100;
     this.#emitChangeEvent();
   }
+
   setZero(newInitVal = 0, newInitFileSize = 2123366400 ){
     this.value = newInitVal;
     this.finished_size = newInitFileSize;
@@ -121,6 +134,13 @@ class Counter extends EventTarget {
     this.#emitChangeEvent();
   }
 
+  startDownload() {
+    this.#emitDownloadStartEvent();
+  }
+
+  endDownload() {
+    this.#emitDownloadEndEvent();
+  }
 };
 class tileInfo {
   constructor(
@@ -597,6 +617,12 @@ document.querySelector("#downloadProgress").value = 0;
 counter.addEventListener("valuechange", (event) =>{
   document.querySelector("#downloadProgress").value = event.detail;
 });
+counter.addEventListener("downloadStart", (event) => {
+  document.querySelector("#download").style.display = "block";
+});
+counter.addEventListener("downloadEnd", (event) => {
+  document.querySelector("#download").style.display = "none";
+});
 
 function OnSettingsClose()
 {
@@ -740,7 +766,7 @@ function mymain() {
     });
 
   // render function
-  async function drawloop() {
+  function drawloop() {
     gl_nav.clear(gl_nav.COLOR_BUFFER_BIT | gl_nav.DEPTH_BUFFER_BIT);
     gl_nav.clearColor(0.0, 0.0, 0.0, 1.0); // black is clear color
     gl_nav.enable(gl_nav.DEPTH_TEST); // may not need this

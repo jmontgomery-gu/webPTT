@@ -99,6 +99,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
     let meta_data = await getMetaData(img_file_name);
     let tile_file_names = await generateSlicedFileName(meta_data);
 
+    counter.startDownload();
     counter.setZero();
     const main_cwt = new Worker("./js/worker_checkPanelExist.js");
     const main_wwt = new Worker("./js/worker_main.js");
@@ -113,7 +114,9 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         }
         else {
              main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: tile_file_names, meta: meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
-             
+             setTimeout(() => {
+                alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
+            }, 0);
         }
         //main_cwt.terminate();
     }
@@ -126,6 +129,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         }
         else if(message.data.mType === "Complete"){
             console.log("Download Complete.....");
+            counter.endDownload();
             counter.setZero();
         }
         else if(message.data.mType === "Finished"){

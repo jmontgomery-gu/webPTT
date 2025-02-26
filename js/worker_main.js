@@ -168,8 +168,8 @@ self.onmessage = async function(params){
 
     //let meta_data = await getMetaData();
     try{
-        //const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
-        const origin = "https://127.0.0.1:5500/webPTT/img/LOLA_data/ldem512/";
+        const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
+        //const origin = "https://127.0.0.1:5500/webPTT/img/LOLA_data/ldem512/";
 
         // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
         const filename = params.data.meta.filename + ".img";
