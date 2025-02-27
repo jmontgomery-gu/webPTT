@@ -129,14 +129,14 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         }
         else if(message.data.mType === "Complete"){
             console.log("Download Complete.....");
-            counter.endDownload();
-            counter.setZero();
         }
         else if(message.data.mType === "Finished"){
         const value1 = await message.data.files;
         const num_files = message.data.num_files;
             //console.log(value1);
             //console.log(num_files);
+        counter.endDownload();
+        counter.setZero();
         main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
             console.log("main_wwt_onmesssage completed...");
         main_wwt.terminate();

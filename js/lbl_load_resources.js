@@ -207,6 +207,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     
     //
     // init download byte counter filesize 129761280 
+    counter.startDownload();
     counter.setZero(0, marsFileSize);
 
     // create worker threads
@@ -232,7 +233,10 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
         }
         else {
              lbl_main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: lbl_tile_file_names, meta: lbl_meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
-             
+             // Because the mars files are shorter, we don't post the alert
+             //setTimeout(() => {
+             //   alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
+             //}, 0);             
         }
     }
 
@@ -246,14 +250,15 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
         }
         else if(message.data.mType === "Complete"){
             console.log("Download Complete.....");
-            counter.setZero(0, marsFileSize );
         }
         else if(message.data.mType === "Finished"){
         const value1 = await message.data.files;
         const num_files = message.data.num_files;
         //console.log(value1);
         //console.log(num_files);
-        lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
+        counter.setZero(0, marsFileSize );
+        counter.endDownload();
+    lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
         lbl_main_wwt.terminate();
         }
     }
