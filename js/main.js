@@ -608,6 +608,8 @@ var areaDraggingCorner = -1;
 var areaDraggingRect = false;
 var lastAreaLon, lastAreaLat;
 
+var analysisLog = "";
+
 // hack to see if I can get it to work
 // change after proof of concept
 //var counter_moon = new Counter(0, 2123366400);
@@ -824,6 +826,7 @@ function LogPrint(message, indent=0, color="white")
   let logDiv = document.getElementById("logText_div");
   logDiv.innerHTML += "<span style='margin-left:" + indent + "px; color=" + color + "'>" + message + "<br/>";
   logDiv.scrollTop = logDiv.scrollHeight;  
+  analysisLog += message + "\n";
 }
 
 function LogNewParagraph()
@@ -831,6 +834,44 @@ function LogNewParagraph()
   let logDiv = document.getElementById("logText_div");
   logDiv.innerHTML += "<p class='log'>";
   logDiv.scrollTop = logDiv.scrollHeight;  
+  analysisLog += "\n";
+}
+
+async function LogExport()
+{
+  var csvData = 'lon,lat,Elevation\n';
+  for (var latID = latStartIndex; latID <= latEndIndex; latID++)
+  {
+    for (let lonID = lonStartIndex; lonID <= lonEndIndex; lonID++)
+    {
+      csvData += (tile.longitude_min + lonID * deltaLon) + ',' +                        // x
+                (tile.latitude_min + latID * deltaLat) + ',' +                         // y
+                (tile.image_data[tile.columns * (tile.rows - latID) + lonID]) + '\n';    // z, remember that the file stores .5m units ... 
+    }
+  }
+  var blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
+  var url = URL.createObjectURL(blob);
+
+  let logDiv = document.getElementById("logText_div");
+  const handle = await showSaveFilePicker({
+    suggestedName: fileName,
+    startIn: "downloads",
+    types: [{
+        description: "Text file",
+        accept: {'text': ['.txt']},
+    }],
+  });
+  
+  // Create a link to download it
+  // WARNING: for the moment, this will only save to "downloads"
+  // this appears to be a limitation of https to only save to standard
+  // well-known folders, but I also cannot read the path from the 
+  // output of showSaveFilePicker
+  var pom = document.createElement('a');
+  pom.href = url;
+
+  pom.setAttribute('download', handle.name); // "rectangleExport.csv");
+  pom.click();
 }
 
 /**

@@ -234,9 +234,9 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
         else {
              lbl_main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: lbl_tile_file_names, meta: lbl_meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
              // Because the mars files are shorter, we don't post the alert
-             //setTimeout(() => {
-             //   alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
-             //}, 0);             
+        //     setTimeout(() => {
+        //        alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
+        //     }, 0);             
         }
     }
 

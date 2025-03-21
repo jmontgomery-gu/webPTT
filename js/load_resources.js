@@ -99,8 +99,6 @@ export async function load_resources_main(img_file_name, subtile_file_names){
     let meta_data = await getMetaData(img_file_name);
     let tile_file_names = await generateSlicedFileName(meta_data);
 
-    counter.startDownload();
-    counter.setZero();
     const main_cwt = new Worker("./js/worker_checkPanelExist.js");
     const main_wwt = new Worker("./js/worker_main.js");
     const main_rwt = new Worker('./js/worker_read.js');
@@ -114,6 +112,8 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         }
         else {
              main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: tile_file_names, meta: meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
+             counter.startDownload();
+             counter.setZero();         
              setTimeout(() => {
                 alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
             }, 0);
@@ -131,18 +131,16 @@ export async function load_resources_main(img_file_name, subtile_file_names){
             console.log("Download Complete.....");
         }
         else if(message.data.mType === "Finished"){
-        const value1 = await message.data.files;
-        const num_files = message.data.num_files;
-            //console.log(value1);
-            //console.log(num_files);
-        counter.endDownload();
-        counter.setZero();
-        main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
-            console.log("main_wwt_onmesssage completed...");
-        main_wwt.terminate();
-
-    }
-
+            const value1 = await message.data.files;
+            const num_files = message.data.num_files;
+                //console.log(value1);
+                //console.log(num_files);
+            counter.endDownload();
+            counter.setZero();
+            main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
+                console.log("main_wwt_onmesssage completed...");
+            main_wwt.terminate();
+        }
     }
 
     // read worker thread
