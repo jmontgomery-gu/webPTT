@@ -126,8 +126,8 @@ self.onmessage = async function(params){
     //let meta_data = await getMetaData();
     try{
         // const obj = await getLDEM(params.data.meta, params.data.filename_parts);
-       // const origin = "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg128/";
-        const origin = "https://127.0.0.1:5500/webPTT/img/MOLA_data/meg128/";
+        const origin = "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg128/";
+        // const origin = "https://127.0.0.1:5500/webPTT/img/MOLA_data/meg128/";
     
         // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
         const filename = params.data.meta.filename + ".img";
