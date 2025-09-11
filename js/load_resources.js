@@ -115,7 +115,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
              counter.startDownload();
              counter.setZero();         
              setTimeout(() => {
-                alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 min.\n  Please wait and watch the progress bar at the top of the browswer window.")             
+                alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 minutes.\n  Please wait and watch the progress bar at the top of the browswer window.")             
             }, 0);
         }
         //main_cwt.terminate();

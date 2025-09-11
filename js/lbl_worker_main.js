@@ -130,7 +130,14 @@ self.onmessage = async function(params){
         // const origin = "https://127.0.0.1:5500/webPTT/img/MOLA_data/meg128/";
     
         // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
-        const filename = params.data.meta.filename + ".img";
+        // We have to only include the extension if the browser is not firefox.
+        const userAgent = navigator.userAgent;
+        let filename = params.data.meta.filename; //  + ".img"
+        if (userAgent.includes("Firefox") == false) 
+        {
+            filename = filename + ".img";
+        }
+
         let imageBuffer = new Uint8Array(129761280);
         let offset = 0;
         let file_chunkSize = 0;
