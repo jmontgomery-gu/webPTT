@@ -433,7 +433,7 @@ var moonData = {
   elevationMin: -9128.0,
   elevationMax: 10778.0,
   dataUnits: .5, // In half-meters
-  navReliefScale: 2.0,  // The nav panel needs a 
+  navReliefScale: 2.0,
   hiresReliefScale: 1.0,
   lowResPath: "img/LOLA_data/ldem4/ldem_4.img",
   lowResEndianness: "LSB",
@@ -2977,6 +2977,10 @@ function drawScene_hiRes() {
   for (var i = 0; i < tileArray.length; i++) {
     var tile = tileArray[i];
 
+    gl_hiRes.uniform2f(gpuProgram_hiRes.aLongLatRange,
+      tile.longitude_max - tile.longitude_min, tile.latitude_max - tile.latitude_min);
+    gl_hiRes.uniform1f(gpuProgram_hiRes.aLatitudeDirection, tile.tex_inverted ? -1.0 : 1.0);
+
     // Set up the vertex buffer and connect it to the vertexPosition attribute in GLSL
     gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.vertex_buffer); // where to get data for drawing
     gl_hiRes.vertexAttribPointer(
@@ -3072,6 +3076,7 @@ function drawScene_hiRes() {
     gl_hiRes.activeTexture(gl_hiRes.TEXTURE1);
     gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, colorTex_hiRes);
     gl_hiRes.uniform1i(gpuProgram_hiRes.uColorSampler, 1);
+    gl_hiRes.uniform1f(gpuProgram_hiRes.texScale, texScale_nav);
 
     // now index buffer object & draw
     gl_hiRes.drawArrays(gl_hiRes.TRIANGLES, 0, 6);
@@ -3383,11 +3388,7 @@ function drawScene_threeD() {
   // and the low-resolution preview. 
   initUniforms_hiRes(gpuProgram_hiRes);
   gl_hiRes.uniform1f(gpuProgram_hiRes.aHeightScale, 1.0);  // Turn on relief mapping
-  gl_hiRes.uniform2f(
-    gpuProgram_hiRes.aLongLatRange,
-    (lonMax - lonMin) / 2,
-    (latMax - latMin) / 2
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform1i(gpuProgram_hiRes.aUseZoomCompensation, 0);
 
 
   ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3399,6 +3400,10 @@ function drawScene_threeD() {
 
     if (tile.threeD_vertices != null)
     {
+      gl_hiRes.uniform2f(gpuProgram_hiRes.aLongLatRange,
+        tile.longitude_max - tile.longitude_min, tile.latitude_max - tile.latitude_min);
+      gl_hiRes.uniform1f(gpuProgram_hiRes.aLatitudeDirection, tile.tex_inverted ? -1.0 : 1.0);
+
       // Set up the vertex buffer and connect it to the vertexPosition attribute in GLSL
       gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.threeD_vertices); // where to get data for drawing
       gl_hiRes.vertexAttribPointer(
@@ -3630,8 +3635,10 @@ function drawScene_nav(gl) {
 // These need to use the data defined above!
 function initUniforms_nav(gpuProgram) {
   gl_nav.uniform2f(gpuProgram.aLongLatRange, 359.5 - 0.5, 89.5 - -89.5); // lonMax - lonMin, latMax - latMin
+  gl_nav.uniform1f(gpuProgram.aLatitudeDirection, -1.0);
+  gl_nav.uniform1i(gpuProgram.aUseZoomCompensation, 0);
   gl_nav.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);  // Why are the units of the nav map different?
-  gl_nav.uniform1f(gpuProgram.aReliefScale, curBodyData.navReliefScale);
+  gl_nav.uniform1f(gpuProgram.aReliefScale, curBodyData.navReliefScale * curBodyData.hiresReliefScale);
   gl_nav.uniform1f(gpuProgram.aHeightScale, 0.0);
   gl_nav.uniform3fv(gpuProgram.aLightDir, LightDir);
   gl_nav.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
@@ -3642,11 +3649,7 @@ function initUniforms_nav(gpuProgram) {
 
 // 512
 function initUniforms_hiRes(gpuProgram) {
-  gl_hiRes.uniform2f(
-    gpuProgram.aLongLatRange,
-    viewSize_hiRes * 2,
-    viewSize_hiRes
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
   gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
@@ -3659,11 +3662,9 @@ function initUniforms_hiRes(gpuProgram) {
 
 // 512
 function initUniforms_lowResPreview(gpuProgram) {
-  gl_hiRes.uniform2f(
-    gpuProgram.aLongLatRange,
-    viewSize_hiRes * 2,
-    viewSize_hiRes
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform2f(gpuProgram.aLongLatRange, 360.0, 180.0);
+  gl_hiRes.uniform1f(gpuProgram.aLatitudeDirection, 1.0);
+  gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
   gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
@@ -3702,6 +3703,8 @@ function initShaderVariables(gl, gpuProgram) {
     gpuProgram,
     "longLatRange"
   );
+  gpuProgram.aLatitudeDirection = gl.getUniformLocation(gpuProgram, "latitudeDirection");
+  gpuProgram.aUseZoomCompensation = gl.getUniformLocation(gpuProgram, "useZoomCompensation");
   gpuProgram.aHeightRange = gl.getUniformLocation(
     gpuProgram,
     "heightRange"
