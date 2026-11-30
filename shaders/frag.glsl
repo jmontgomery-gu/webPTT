@@ -8,6 +8,7 @@ in vec2 LongLat;
 uniform sampler2D uSampler;
 uniform sampler2D uColorSampler; //jm
 uniform float texScale;
+uniform float dataUnits;
 uniform vec2 longLatRange;
 uniform vec2 heightRange;
 uniform float reliefScale;
@@ -27,6 +28,7 @@ void main(void)
     float texResolution = 5760.0; // float(min(textureSize(uSampler, 0).x, textureSize(uSampler, 0).y)); 
     float texelWidth = 1.0 / texResolution;
     vec2 tex = vTextureCoord; 
+    // Keep the historical color mapping in raw sample units.
     height = texture(uSampler, tex).r / texScale;
     height = (height - heightRange[0]) / (heightRange[1] - heightRange[0]);   // Convert to a [0 --> 1] value for the color lookup.  
     vec4 colorFalse = texture(uColorSampler, vec2(height, 0.0));
@@ -47,8 +49,8 @@ void main(void)
     height1.y = texture(uSampler, coordY1).r / texScale;
     
     vec2 MetersOverFragment = vec2(coordX1.x - coordX0.x, coordY1.y - coordY0.y) * longLatRange * mPerDegAtEq * vec2(cos(LongLat.y), 1.0);
-    vec2 HeightDiffInMeters = height1 - height0;
-    vec2 slope = 2.0 * reliefScale * HeightDiffInMeters / MetersOverFragment;
+    vec2 HeightDiffInMeters = (height1 - height0) * dataUnits;
+    vec2 slope = 4.0 * reliefScale * HeightDiffInMeters / MetersOverFragment;
     slope *= .15 * uvDeriv[0] * texResolution;
     vec3 bumpNormal = normalize(vec3(slope, 1.0));
     float intensity = min(max(dot(bumpNormal, lightDir), 0.0), 1.0) + .3;  // .3 is an "ambient"

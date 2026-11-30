@@ -14,6 +14,10 @@
     <!-- 
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     -->
+
+    <!-- GeoTIFF library for reading and writing TIFF elevation grids -->
+    <script src="https://cdn.jsdelivr.net/npm/geotiff"></script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <link rel="stylesheet" href="css/mvtk.css" type="text/css" />
@@ -29,8 +33,12 @@
             webPTT: Web-based Planetary Topographical Exploration Toolkit
           </h1>
           <div class="Progression" id="download" style="display:none">
-            <label id="lblDownload" style="color:yellow">Retrieving Selected Planetary Data
-              <progress id="downloadProgress" value="0" max="100" style="color:yellow"> </progress>
+            <label id="lblDownload" style="color:yellow">
+              <span id="progressMessage">Retrieving Selected Planetary Data</span>
+              <progress id="downloadProgress"
+                        value="0"
+                        max="100"
+                        style="color:yellow"></progress>
             </label>
           </div>
         </div>
@@ -144,9 +152,22 @@
           <label for="falsecolor">false color</label>
           </p>
 
-          <p class="settingsText">Shader Settings</p>
-          <label class="settingsTab" for="reliefStrength">relief strength</label>
+          <p class="settingsText"><b>Relief Strength:</b>
+          <!-- <label class="settingsTab" for="reliefStrength"><b>relief strength</b></label> -->
           <input type="number" id="reliefStrength" name="reliefStrength" value="1.0" min="0.0" max="10.0" step="0.1">
+          </p>
+
+          <!-- <p class="settingsText">
+            <b>Export Coordinates:</b>
+
+            <input type="radio" id="exportGeographic"
+                  name="exportCoordinates" value="geographic" checked>
+            <label for="exportGeographic">Lat/Lon (degrees)</label>
+
+            <input type="radio" id="exportMetric"
+                  name="exportCoordinates" value="local-meters">
+            <label for="exportMetric">Cartesian (meters)</label>
+          </p> -->
 
           <!--
           <p>
