@@ -543,12 +543,13 @@ var tileArray = []; // This will hold arrays of texture panel data, starting wit
                     //  image_data, vertex_buffer, index_buffer, tex_coord_buffer, tex_object}  
 var threeD_azimuth = -45;
 var threeD_altitude = 30;
-var threeD_fov = 30;
+var threeD_defaultFov = 12;  // A narrow field of view with a distant camera gives a mild, nearly isometric perspective
+var threeD_fov = threeD_defaultFov;
 // Restore the default view so that a new 3D model is framed by its own bounds rather than the previous model's zoom.
 function resetThreeDCamera() {
   threeD_azimuth = -45;
   threeD_altitude = 30;
-  threeD_fov = 30;
+  threeD_fov = threeD_defaultFov;
 }
 var threeD_projection = 2;  // 3D surface projection: 0 = plain lon/lat, 1 = uniform cos(center lat), 2 = sinusoidal
 var threeD_showProfile = true;  // Draw the profile line and cursor sphere on the 3D surface
@@ -3403,15 +3404,19 @@ function drawScene_threeD() {
   var sceneHeight = latMax - latMin;
   var size = Math.max(Math.sqrt(sceneWidth ** 2 + sceneHeight ** 2) * Math.sin(30 * degToRad), 1.0e-4);
 
+  // Back the camera off in proportion to how much the default field of view was narrowed (relative to the original
+  // 30 degrees) so that the patch is framed the same size but with less perspective distortion.
+  var camDist = size * Math.tan(15.0 * degToRad) / Math.tan(threeD_defaultFov / 2.0 * degToRad);
+
   // The clipping planes scale with the patch so that very small areas are not clipped by a fixed near plane
   var pMatrix = mat4.create();
-  mat4.perspective(threeD_fov, 2, size / 50.0, size * 50.0, pMatrix);
+  mat4.perspective(threeD_fov, 2, camDist / 50.0, camDist * 50.0, pMatrix);
 
   var altRad = threeD_altitude * Math.PI / 180.0;
   var azRad = threeD_azimuth * Math.PI / 180.0;
-  var eye = [(lonMin + lonMax) / 2.0 + size * Math.cos(azRad) * Math.cos(altRad), 
-             (latMin + latMax) / 2.0 + size * Math.sin(azRad) * Math.cos(altRad), 
-             size * Math.sin(altRad)];
+  var eye = [(lonMin + lonMax) / 2.0 + camDist * Math.cos(azRad) * Math.cos(altRad), 
+             (latMin + latMax) / 2.0 + camDist * Math.sin(azRad) * Math.cos(altRad), 
+             camDist * Math.sin(altRad)];
   var target = [(lonMin + lonMax) / 2.0, (latMin + latMax) / 2.0, 0.0];
   var up = [0, 0, 1];
   var mvMatrix = mat4.create();
