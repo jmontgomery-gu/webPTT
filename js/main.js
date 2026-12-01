@@ -544,7 +544,14 @@ var tileArray = []; // This will hold arrays of texture panel data, starting wit
 var threeD_azimuth = -45;
 var threeD_altitude = 30;
 var threeD_fov = 30;
+// Restore the default view so that a new 3D model is framed by its own bounds rather than the previous model's zoom.
+function resetThreeDCamera() {
+  threeD_azimuth = -45;
+  threeD_altitude = 30;
+  threeD_fov = 30;
+}
 var threeD_projection = 2;  // 3D surface projection: 0 = plain lon/lat, 1 = uniform cos(center lat), 2 = sinusoidal
+var threeD_showProfile = true;  // Draw the profile line and cursor sphere on the 3D surface
 var rotating3D = false;
 var zooming3D = false;
 
@@ -1195,6 +1202,8 @@ function addCanvas() {
 
   imgAreaThreeD.addEventListener("click", (event) => {
     rendering3D = !rendering3D;
+    if (rendering3D)
+      resetThreeDCamera();
     setupAreaMesh(gl_hiRes);
     drawScene_hiRes();
   });
@@ -3372,11 +3381,6 @@ function drawScene_threeD() {
   gl_hiRes.clear(gl_hiRes.COLOR_BUFFER_BIT | gl_hiRes.DEPTH_BUFFER_BIT);
   let aspect = gl_hiRes.canvas.width / gl_hiRes.canvas.height;
 
-  // used standard orth projection [-1, +1] adjusted for the canvas aspect ratio and then
-  // translated to look at the target point on the map
-  var pMatrix = mat4.create();
-  mat4.perspective(threeD_fov, 2, 2, 1000, pMatrix);
-
   var lonMin, lonMax, latMin, latMax;
 
   lonMin = lonMax = areaRectVertices[0]; // Remember, x = longitude
@@ -3387,7 +3391,22 @@ function drawScene_threeD() {
   lonMax = Math.max(lonMin, Math.max(Math.max(areaRectVertices[3], areaRectVertices[6]), areaRectVertices[9])); // Assume that the last vertex equals the first
   latMax = Math.max(latMin, Math.max(Math.max(areaRectVertices[4], areaRectVertices[7]), areaRectVertices[10])); // Assume that the last vertex equals the first
 
-  var size = Math.max(Math.sqrt((lonMax - lonMin)**2 + (latMax - latMin)**2) * Math.sin(30 * Math.PI / 180.0), 10.0);
+  // Frame the patch using its width as drawn (longitude is squeezed by the projection).  The widest row of a
+  // sinusoidal patch is the one nearest the equator.
+  var degToRad = Math.PI / 180.0;
+  var widthFactor = 1.0;
+  if (threeD_projection == 1)
+    widthFactor = Math.cos((latMin + latMax) / 2.0 * degToRad);
+  else if (threeD_projection == 2)
+    widthFactor = (latMin <= 0.0 && latMax >= 0.0) ? 1.0 : Math.max(Math.cos(latMin * degToRad), Math.cos(latMax * degToRad));
+  var sceneWidth = (lonMax - lonMin) * widthFactor;
+  var sceneHeight = latMax - latMin;
+  var size = Math.max(Math.sqrt(sceneWidth ** 2 + sceneHeight ** 2) * Math.sin(30 * degToRad), 1.0e-4);
+
+  // The clipping planes scale with the patch so that very small areas are not clipped by a fixed near plane
+  var pMatrix = mat4.create();
+  mat4.perspective(threeD_fov, 2, size / 50.0, size * 50.0, pMatrix);
+
   var altRad = threeD_altitude * Math.PI / 180.0;
   var azRad = threeD_azimuth * Math.PI / 180.0;
   var eye = [(lonMin + lonMax) / 2.0 + size * Math.cos(azRad) * Math.cos(altRad), 
@@ -3475,6 +3494,175 @@ function drawScene_threeD() {
       // gl_hiRes.drawElements(gl_hiRes.TRIANGLES, 100, gl_hiRes.UNSIGNED_INT, 0);
     }
   }
+
+  drawProfile3D(mvMatrix, pMatrix, {lonMin: lonMin, lonMax: lonMax, latMin: latMin, latMax: latMax}, size);
+}
+
+// Position of a lon/lat/elevation point in the 3D scene, matching the vertex shader's projection (see vert.glsl).
+function threeDScenePoint(lon, lat, elevMeters, centerLon, centerLat)
+{
+  var latRad = lat * Math.PI / 180.0;
+  var xScale = 1.0;
+  if (threeD_projection == 1)
+    xScale = Math.cos(centerLat * Math.PI / 180.0);
+  else if (threeD_projection == 2)
+    xScale = Math.cos(latRad);
+  var x = (threeD_projection == 0) ? lon : centerLon + (lon - centerLon) * xScale;
+  var zScale = curBodyData.eqMetersPerDegree * (threeD_projection == 0 ? Math.cos(latRad) : 1.0);
+  return [x, lat, elevMeters / zScale];
+}
+
+var sphereVertSource = `#version 300 es
+in vec3 aUnitPos;
+uniform mat4 uMVMatrix;
+uniform mat4 uPMatrix;
+uniform vec3 center;
+uniform float radius;
+out vec3 vNormal;
+void main(void)
+{
+        vNormal = mat3(uMVMatrix) * aUnitPos;
+        gl_Position = uPMatrix * uMVMatrix * vec4(center + radius * aUnitPos, 1.0);
+}`;
+
+var sphereFragSource = `#version 300 es
+precision highp float;
+uniform vec3 sphereColor;
+in vec3 vNormal;
+out vec4 fragColor;
+void main(void)
+{
+  float diffuse = max(dot(normalize(vNormal), normalize(vec3(0.3, 0.5, 0.8))), 0.0);
+  fragColor = vec4(sphereColor * (0.25 + 0.75 * diffuse), 1.0);
+}`;
+
+var sphereProgram = null;
+var sphereVertBuffer = null;
+var sphereIndexBuffer = null;
+var sphereIndexCount = 0;
+
+function initSphereMesh()
+{
+  const stacks = 16, slices = 24;
+  var verts = [];
+  for (let i = 0; i <= stacks; i++)
+  {
+    let phi = Math.PI * i / stacks;
+    for (let j = 0; j <= slices; j++)
+    {
+      let theta = 2.0 * Math.PI * j / slices;
+      verts.push(Math.sin(phi) * Math.cos(theta), Math.sin(phi) * Math.sin(theta), Math.cos(phi));
+    }
+  }
+  var indices = [];
+  for (let i = 0; i < stacks; i++)
+  {
+    for (let j = 0; j < slices; j++)
+    {
+      let a = i * (slices + 1) + j;
+      let b = a + slices + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  sphereIndexCount = indices.length;
+
+  sphereProgram = makeShaders({"vsrc": sphereVertSource, "fsrc": sphereFragSource}, gl_hiRes);
+  sphereVertBuffer = gl_hiRes.createBuffer();
+  gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, sphereVertBuffer);
+  gl_hiRes.bufferData(gl_hiRes.ARRAY_BUFFER, new Float32Array(verts), gl_hiRes.STATIC_DRAW);
+  sphereIndexBuffer = gl_hiRes.createBuffer();
+  gl_hiRes.bindBuffer(gl_hiRes.ELEMENT_ARRAY_BUFFER, sphereIndexBuffer);
+  gl_hiRes.bufferData(gl_hiRes.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl_hiRes.STATIC_DRAW);
+}
+
+// Draws the profile path draped over the 3D surface, with a sphere at the point under the profile-graph cursor.
+function drawProfile3D(mvMatrix, pMatrix, bounds, sceneSize)
+{
+  if (!threeD_showProfile || pathVerts.length < 6)
+    return;
+
+  const gl = gl_hiRes;
+  const nSamples = 200;
+  const lift = sceneSize * 0.005;  // Keeps the line from sinking into the surface
+  const centerLon = (bounds.lonMin + bounds.lonMax) / 2.0;
+  const centerLat = (bounds.latMin + bounds.latMax) / 2.0;
+
+  // Clip the path to the area rectangle (Liang-Barsky), keeping the parameter range t0..t1 that lies inside.
+  var dLon = pathVerts[3] - pathVerts[0];
+  var dLat = pathVerts[4] - pathVerts[1];
+  var t0 = 0.0, t1 = 1.0;
+  var clip = (p, q) => {
+    if (p == 0.0)
+      return q >= 0.0;
+    let r = q / p;
+    if (p < 0.0) {
+      if (r > t1) return false;
+      t0 = Math.max(t0, r);
+    } else {
+      if (r < t0) return false;
+      t1 = Math.min(t1, r);
+    }
+    return true;
+  };
+  if (!(clip(-dLon, pathVerts[0] - bounds.lonMin) && clip(dLon, bounds.lonMax - pathVerts[0]) &&
+        clip(-dLat, pathVerts[1] - bounds.latMin) && clip(dLat, bounds.latMax - pathVerts[1])))
+    return;  // The path lies completely outside the area
+
+  var heightAt = (lat, lon) => {
+    let h = getHeightFromTileArray(lat, lon);
+    return (h < -1.0e7) ? 0.0 : h;   // Outside the loaded tiles
+  };
+
+  var lineVerts = [];
+  for (let i = 0; i < nSamples; i++)
+  {
+    let t = t0 + (t1 - t0) * i / (nSamples - 1);
+    let lon = pathVerts[0] + t * dLon;
+    let lat = pathVerts[1] + t * dLat;
+    let p = threeDScenePoint(lon, lat, heightAt(lat, lon), centerLon, centerLat);
+    lineVerts.push(p[0], p[1], p[2] + lift);
+  }
+
+  gl.useProgram(pathProgram_hiRes);
+  var vertexPosition = gl.getAttribLocation(pathProgram_hiRes, "aVertexPosition");
+  gl.uniformMatrix4fv(gl.getUniformLocation(pathProgram_hiRes, "uMVMatrix"), false, mvMatrix);
+  gl.uniformMatrix4fv(gl.getUniformLocation(pathProgram_hiRes, "uPMatrix"), false, pMatrix);
+  gl.uniform3f(gl.getUniformLocation(pathProgram_hiRes, "lineColor"), 1.0, 1.0, 0.0);
+  gl.enableVertexAttribArray(vertexPosition);
+  gl.bindBuffer(gl.ARRAY_BUFFER, pathVertBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lineVerts), gl.STATIC_DRAW);
+  gl.vertexAttribPointer(vertexPosition, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.LINE_STRIP, 0, nSamples);
+
+  if (curSlopeCursor.length == 2 && profileSlopePoints[2].x != -1000.0 &&
+      curSlopeCursor[0] >= bounds.lonMin && curSlopeCursor[0] <= bounds.lonMax &&
+      curSlopeCursor[1] >= bounds.latMin && curSlopeCursor[1] <= bounds.latMax)
+  {
+    if (sphereProgram == null)
+      initSphereMesh();
+
+    // Size the ball relative to the profile's length as drawn, within limits relative to the scene
+    var profileLength = 0.0;
+    for (let i = 3; i < lineVerts.length; i += 3)
+      profileLength += Math.hypot(lineVerts[i] - lineVerts[i - 3], lineVerts[i + 1] - lineVerts[i - 2]);
+    var radius = Math.min(Math.max(profileLength * 0.01, sceneSize * 0.0025), sceneSize * 0.01);
+    var c = threeDScenePoint(curSlopeCursor[0], curSlopeCursor[1], heightAt(curSlopeCursor[1], curSlopeCursor[0]), centerLon, centerLat);
+
+    gl.useProgram(sphereProgram);
+    gl.uniformMatrix4fv(gl.getUniformLocation(sphereProgram, "uMVMatrix"), false, mvMatrix);
+    gl.uniformMatrix4fv(gl.getUniformLocation(sphereProgram, "uPMatrix"), false, pMatrix);
+    gl.uniform3f(gl.getUniformLocation(sphereProgram, "center"), c[0], c[1], c[2] + lift);
+    gl.uniform1f(gl.getUniformLocation(sphereProgram, "radius"), radius);
+    gl.uniform3f(gl.getUniformLocation(sphereProgram, "sphereColor"), 1.0, 0.5, 0.0);
+    var unitPos = gl.getAttribLocation(sphereProgram, "aUnitPos");
+    gl.enableVertexAttribArray(unitPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sphereVertBuffer);
+    gl.vertexAttribPointer(unitPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sphereIndexBuffer);
+    gl.drawElements(gl.TRIANGLES, sphereIndexCount, gl.UNSIGNED_SHORT, 0);
+    gl.disableVertexAttribArray(unitPos);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, null);
 }
 
 /*
