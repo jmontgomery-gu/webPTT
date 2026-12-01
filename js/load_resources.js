@@ -103,7 +103,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
     const main_wwt = new Worker("./js/worker_main.js");
     const main_rwt = new Worker('./js/worker_read.js');
 
-        const readCompletePromise = new Promise((resolve) => {
+    const readCompletePromise = new Promise((resolve) => {
         // read worker thread
         let subtile_array = [];
         main_rwt.onmessage = function(message){

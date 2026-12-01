@@ -51,6 +51,7 @@ void main(void)
 var profileFragSource = `#version 300 es
 precision highp float;
 uniform sampler2D heightMap;
+uniform float dataUnits;
 
 in vec2 LongLat;
 in float Dist;
@@ -60,7 +61,7 @@ void main(void)
 {
   float height = texture(heightMap, LongLat).r;
 
-  fragColor = vec4(Dist / 1000.0, height / 2.0, 0.0, 1.0);  // It's measured in .5m units.
+  fragColor = vec4(Dist / 1000.0, height * dataUnits, 0.0, 1.0);
 }
 `;
 
@@ -201,6 +202,11 @@ class tileInfo {
       gl.FLOAT,
       float_array_buffer
     );
+    
+    //console.log("Tile texture created: " + this.longitude_min + " to " + this.longitude_max + ", " + this.latitude_min + " to " + this.latitude_max);
+    //console.log("Tile texture size: " + this.columns + " x " + this.rows);
+    console.log("Tile texture data type: " + this.data_type); 
+    
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(
       gl.TEXTURE_2D,
@@ -424,9 +430,10 @@ var moonData = {
   bodyName: "Moon",
   datasetName: "LOLA", 
   eqMetersPerDegree: 30323.0,
+  referenceRadius: 1737400,
   elevationMin: -9128.0,
   elevationMax: 10778.0,
-  dataUnits: .5,
+  dataUnits: .5, // In half-meters
   navReliefScale: 2.0,
   hiresReliefScale: 1.0,
   lowResPath: "img/LOLA_data/ldem4/ldem_4.img",
@@ -441,10 +448,11 @@ var marsData = {
   bodyName: "Mars",
   datasetName: "MOLA",
   eqMetersPerDegree: 59245.0,
+  referenceRadius: 3396000,
   elevationMin: -8208.0,
   elevationMax: 21249.0,
   dataUnits: 1.0,  // In meters 
-  navReliefScale: 4.0,
+  navReliefScale: 2.0,
   hiresReliefScale: 1.0,
   lowResPath: "img/MOLA_data/meg004/megt90n000cb.img",
   lowResEndianness: "MSB",
@@ -610,21 +618,39 @@ var lastAreaLon, lastAreaLat;
 
 var analysisLog = "";
 
-// hack to see if I can get it to work
-// change after proof of concept
-//var counter_moon = new Counter(0, 2123366400);
-//var counter_mars = new Counter(0, 129761280);
 var counter = new Counter(0);
 document.querySelector("#downloadProgress").value = 0;
 counter.addEventListener("valuechange", (event) =>{
   document.querySelector("#downloadProgress").value = event.detail;
 });
 counter.addEventListener("downloadStart", (event) => {
+  document.querySelector("#progressMessage").textContent =
+    "Retrieving Selected Planetary Data";
+
+  document.querySelector("#downloadProgress").value = 0;
   document.querySelector("#download").style.display = "block";
 });
 counter.addEventListener("downloadEnd", (event) => {
   document.querySelector("#download").style.display = "none";
 });
+
+// Show the existing progress bar with a descriptive label.
+function showProgress(message) {
+  document.querySelector("#progressMessage").textContent = message;
+  document.querySelector("#downloadProgress").value = 0;
+  document.querySelector("#download").style.display = "block";
+}
+
+// Update the progress bar (fraction from 0 to 1).
+function updateProgress(fraction) {
+  document.querySelector("#downloadProgress").value =
+    Math.round(fraction * 100);
+}
+
+// Hide the progress bar.
+function hideProgress() {
+  document.querySelector("#download").style.display = "none";
+}
 
 function OnSettingsClose()
 {
@@ -665,6 +691,22 @@ function selectBody(bodyData)
 //   console.log(num_files);
 // }
 // const main_rwt = new Worker('./js/worker_read.js');
+function reportWebGLInfo(gl, label) {
+  const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+  const renderer = debugInfo
+    ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER);
+
+  console.log(`WebGL ${label} GPU information:`, {
+    renderer: renderer || "Unavailable",
+    gpuMemory: "Unavailable (WebGL does not expose installed or reserved GPU memory)",
+    maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    maxVertexTextureUnits: gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS),
+    maxFragmentTextureUnits: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
+    maxCombinedTextureUnits: gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS),
+  });
+}
+
 /*
   main entry point
   1.) add 2 canvas
@@ -681,13 +723,27 @@ function mymain() {
 
   addCanvas();
 
+  const fpsDisplay = document.getElementById("hires-fps");
+  let fpsStart = null;
+  let fpsFrames = 0;
+
   // Initialize OpenGL with extensions on the first "navigation" canvas
   gl_nav = canvas_nav.getContext("webgl2");
+  if (!gl_nav) {
+    console.error("Unable to create the navigation WebGL2 context.");
+    return;
+  }
+  reportWebGLInfo(gl_nav, "navigation");
   let float_textures_ext = gl_nav.getExtension("OES_texture_float_linear");
   float_textures_ext = gl_nav.getExtension("EXT_color_buffer_float");
 
   // Initialize OpenGL with extensions on the second "High-Res" canvas
   gl_hiRes = canvas_hiRes.getContext("webgl2");
+  if (!gl_hiRes) {
+    console.error("Unable to create the high-resolution WebGL2 context.");
+    return;
+  }
+  reportWebGLInfo(gl_hiRes, "high-resolution");
   float_textures_ext = gl_hiRes.getExtension("OES_texture_float_linear");
   float_textures_ext = gl_hiRes.getExtension("EXT_color_buffer_float");
   anisotropy =
@@ -782,6 +838,16 @@ function mymain() {
     drawScene_nav(gl_nav);
     drawScene_hiRes(gl_hiRes);
     requestAnimationFrame(drawloop);
+    // Update FPS display
+    if (!fpsStart) {
+      fpsStart = performance.now();
+    }
+    fpsFrames++;
+    if (performance.now() - fpsStart >= 1000) {
+      fpsDisplay.textContent = "FPS: " + fpsFrames;
+      fpsStart = performance.now();
+      fpsFrames = 0;
+    }
     // await new Promise(r => setTimeout(r, 100)); // Pause to avoid 100% gpu usage with a single instance of this!
   }
   /////
@@ -928,6 +994,11 @@ function addCanvas() {
   div_tag.margin = 10;
   grid.appendChild(div_tag);
 
+  const fpsDisplay = document.createElement("div");
+  fpsDisplay.id = "hires-fps";
+  fpsDisplay.textContent = "FPS: --";
+  div_tag.appendChild(fpsDisplay);
+
   // high resolution canvas
   div_tag = document.querySelector("#highres_div");
   canvas_hiRes = document.createElement("canvas");
@@ -967,7 +1038,6 @@ function addCanvas() {
         "Chosen quarter-panel number: " +
           panelKey(latitude, longitude, DpanelHeightLat(), DpanelWidthLon())
       ); // These are moon latitude/longitude ranges for 512ppd maps
-      
 
       mouse_click_longitude = longitude;
       mouse_click_latitude = latitude;
@@ -1109,7 +1179,7 @@ function addCanvas() {
   });
 
   imgDownload.addEventListener("click", (event) => {
-     if (curMode === profileMode && profile_svg !== null) {
+    if (curMode === profileMode && profile_svg !== null) {
       SaveProfile();
     } else if (curMode === areaMode) {
       SaveRectangle();
@@ -1205,12 +1275,18 @@ function addCanvas() {
         }
   
         if (pathPointMoving == -1) {
-          if (pathVerts.length == 6)
-            ClearProfileGraph();
+          // This would enable a single click away from the old path to 
+          // start a new path.  Might be too touchy and blow away a path 
+          // before you're done with it, so maybe we should simply keep a 
+          // double-click or use a modifier key to start a new path?
+          // if (pathVerts.length == 6)
+          //  ClearProfileGraph();
 
           if (pathVerts.length == 0) {
-            if (pathVerts.length == 6)
-              ClearProfileGraph();
+            // This is dead code since if length is 0, then it cannot be 6.  Not sure why it is here.
+            //if (pathVerts.length == 6)
+              //ClearProfileGraph();
+            
             // If we don't have any, push the first one twice, so we have a line
             pathVerts.push(longitude, latitude, 0.1);
             firstPathPointMoved = false;
@@ -1711,72 +1787,996 @@ function PrintAreaStatistics()
     alert("Please define an area rectangle before asking to compute area");
 }
 
-async function SaveRectangle()
-{
-  if (areaRectVertices.length > 0) 
-  {
-    var lonMin = Math.min(Math.min(Math.min(areaRectVertices[0], areaRectVertices[3]), areaRectVertices[6]), areaRectVertices[9]);
-    var lonMax = Math.max(Math.max(Math.max(areaRectVertices[0], areaRectVertices[3]), areaRectVertices[6]), areaRectVertices[9]);
+// Kept for reference, but this is now done in the SaveRectangle function below.  It is not used anywhere else.
+// 
+// async function SaveRectangle()
+// {
+//   if (areaRectVertices.length > 0) 
+//   {
+//     var lonMin = Math.min(Math.min(Math.min(areaRectVertices[0], areaRectVertices[3]), areaRectVertices[6]), areaRectVertices[9]);
+//     var lonMax = Math.max(Math.max(Math.max(areaRectVertices[0], areaRectVertices[3]), areaRectVertices[6]), areaRectVertices[9]);
 
-    var latMin = Math.min(Math.min(Math.min(areaRectVertices[1], areaRectVertices[4]), areaRectVertices[7]), areaRectVertices[10]);
-    var latMax = Math.max(Math.max(Math.max(areaRectVertices[1], areaRectVertices[4]), areaRectVertices[7]), areaRectVertices[10]);
+//     var latMin = Math.min(Math.min(Math.min(areaRectVertices[1], areaRectVertices[4]), areaRectVertices[7]), areaRectVertices[10]);
+//     var latMax = Math.max(Math.max(Math.max(areaRectVertices[1], areaRectVertices[4]), areaRectVertices[7]), areaRectVertices[10]);
 
-    for (let i = 0; i < tileArray.length; i++)
-    {
-      var tile = tileArray[i];
-      if ((tile.longitude_min < lonMax) && (tile.longitude_max > lonMin) && (tile.latitude_min < latMax) && (tile.latitude_max > latMin))
-      {
-        var lonStart = Math.max(tile.longitude_min, lonMin);
-        var lonEnd = Math.min(tile.longitude_max, lonMax);
-        var latStart = Math.max(tile.latitude_min, latMin);
-        var latEnd = Math.min(tile.latitude_max, latMax);
+//     for (let i = 0; i < tileArray.length; i++)
+//     {
+//       var tile = tileArray[i];
+//       if ((tile.longitude_min < lonMax) && (tile.longitude_max > lonMin) && (tile.latitude_min < latMax) && (tile.latitude_max > latMin))
+//       {
+//         var lonStart = Math.max(tile.longitude_min, lonMin);
+//         var lonEnd = Math.min(tile.longitude_max, lonMax);
+//         var latStart = Math.max(tile.latitude_min, latMin);
+//         var latEnd = Math.min(tile.latitude_max, latMax);
 
-        var deltaLon = (tile.longitude_max - tile.longitude_min) / tile.columns;
-        var deltaLat = (tile.latitude_max - tile.latitude_min) / tile.rows;
-        var lonStartIndex = Math.ceil((lonStart - tile.longitude_min) / deltaLon);
-        var latStartIndex = Math.ceil((latStart - tile.latitude_min) / deltaLat);
-        var lonEndIndex = Math.floor((lonEnd - tile.longitude_min) / deltaLon);
-        var latEndIndex = Math.floor((latEnd - tile.latitude_min) / deltaLat);
+//         var deltaLon = (tile.longitude_max - tile.longitude_min) / tile.columns;
+//         var deltaLat = (tile.latitude_max - tile.latitude_min) / tile.rows;
+//         var lonStartIndex = Math.ceil((lonStart - tile.longitude_min) / deltaLon);
+//         var latStartIndex = Math.ceil((latStart - tile.latitude_min) / deltaLat);
+//         var lonEndIndex = Math.floor((lonEnd - tile.longitude_min) / deltaLon);
+//         var latEndIndex = Math.floor((latEnd - tile.latitude_min) / deltaLat);
 
-        var csvData = 'lon,lat,Elevation\n';
-        for (var latID = latStartIndex; latID <= latEndIndex; latID++)
-        {
-          for (let lonID = lonStartIndex; lonID <= lonEndIndex; lonID++)
-          {
-            csvData += (tile.longitude_min + lonID * deltaLon) + ',' +                        // x
-                      (tile.latitude_min + latID * deltaLat) + ',' +                         // y
-                      (tile.image_data[tile.columns * (tile.rows - latID) + lonID]) + '\n';    // z, remember that the file stores .5m units ... 
-          }
-        }
-        var blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
-        var url = URL.createObjectURL(blob);
+//         var csvData = 'lon,lat,Elevation\n';
+//         for (var latID = latStartIndex; latID <= latEndIndex; latID++)
+//         {
+//           for (let lonID = lonStartIndex; lonID <= lonEndIndex; lonID++)
+//           {
+//             csvData += (tile.longitude_min + lonID * deltaLon) + ',' +                        // x
+//                       (tile.latitude_min + latID * deltaLat) + ',' +                         // y
+//                       (tile.image_data[tile.columns * (tile.rows - latID) + lonID]) + '\n';    // z, remember that the file stores .5m units ... 
+//           }
+//         }
+//         var blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
+//         var url = URL.createObjectURL(blob);
 
-        var fileName = "lola_(" + latStart.toFixed(2) + "_" + lonStart.toFixed(2) + ")_(" + latEnd.toFixed(2) + "_" + lonEnd.toFixed(2) + ").csv"
+//         var fileName = "lola_(" + latStart.toFixed(2) + "_" + lonStart.toFixed(2) + ")_(" + latEnd.toFixed(2) + "_" + lonEnd.toFixed(2) + ").csv"
 
-        const handle = await showSaveFilePicker({
-          suggestedName: fileName,
-          startIn: "downloads",
-          types: [{
-              description: "Comma delimited file",
-              accept: {'text/csv': ['.csv']},
-          }],
-        });
+//         const handle = await showSaveFilePicker({
+//           suggestedName: fileName,
+//           startIn: "downloads",
+//           types: [{
+//               description: "Comma delimited file",
+//               accept: {'text/csv': ['.csv']},
+//           }],
+//         });
         
-        // Create a link to download it
-        // WARNING: for the moment, this will only save to "downloads"
-        // this appears to be a limitation of https to only save to standard
-        // well-known folders, but I also cannot read the path from the 
-        // output of showSaveFilePicker
-        var pom = document.createElement('a');
-        pom.href = url;
+//         // Create a link to download it
+//         // WARNING: for the moment, this will only save to "downloads"
+//         // this appears to be a limitation of https to only save to standard
+//         // well-known folders, but I also cannot read the path from the 
+//         // output of showSaveFilePicker
+//         var pom = document.createElement('a');
+//         pom.href = url;
 
-        pom.setAttribute('download', handle.name); // "rectangleExport.csv");
-        pom.click();
+//         pom.setAttribute('download', handle.name); // "rectangleExport.csv");
+//         pom.click();
+//       }
+//     }
+//   }
+//   else
+//     alert("Please define an area rectangle before attempting to export");
+// }
+
+/**********************************************************************
+ * RECTANGULAR ELEVATION EXPORT
+ *
+ * Export a selected region of the planetary elevation grid as:
+ *
+ *   .csv       Longitude, latitude, elevation records
+ *   .asc       ESRI ASCII Grid
+ *   .tif       GeoTIFF raster
+ *   .tiff      GeoTIFF raster
+ *
+ * All exporters use the same ElevationGrid object.
+ *
+ * Assumptions:
+ *   - areaRectVertices contains four XYZ vertices.
+ *   - Longitude and latitude are in degrees.
+ *   - Tiles share the same angular resolution and grid alignment.
+ *   - Image rows are stored north to south.
+ *   - Selections do not cross the 0/360 longitude discontinuity.
+ *
+ * GeoTIFF requires geotiff.js and should be validated with GDAL/QGIS.
+ **********************************************************************/
+
+
+// -------------------------------------------------------------------
+// DATASET CONFIGURATION
+// -------------------------------------------------------------------
+
+// sourceNoData:
+//   Set to the source PDS invalid/missing-value marker, if present.
+
+const exportSettings = {
+  elevationUnits: "meters",
+  noData: -9999,
+  sourceNoData: null,
+
+  // Verify these conventions against the actual PDS product.
+  longitudeDirection: "east",
+  latitudeType: "planetocentric"
+};
+
+
+// -------------------------------------------------------------------
+// GRID DATA STRUCTURE
+// -------------------------------------------------------------------
+
+/**
+ * @typedef {Object} ElevationGrid
+ *
+ * @property {number} width
+ *   Number of longitude samples.
+ *
+ * @property {number} height
+ *   Number of latitude samples.
+ *
+ * @property {number} west
+ *   Longitude of southwestern sample center, degrees.
+ *
+ * @property {number} south
+ *   Latitude of southwestern sample center, degrees.
+ *
+ * @property {number} deltaLon
+ *   Longitude sample spacing, degrees.
+ *
+ * @property {number} deltaLat
+ *   Latitude sample spacing, degrees.
+ *
+ * @property {Float32Array} elevations
+ *   Row-major elevation array, starting at the northwest sample.
+ *
+ * @property {number} noData
+ *   Missing elevation marker.
+ *
+ * @property {string} body
+ *   Planetary body.
+ *
+ * @property {number} referenceRadius
+ *   Reference sphere radius in meters.
+ *
+ * @property {string} elevationUnits
+ *   Elevation units.
+ *
+ * Grid dimensions and coordinates are determined dynamically.
+ * No resampling or interpolation is performed.
+ */
+
+
+// -------------------------------------------------------------------
+// EXPORT FORMAT REGISTRY
+// -------------------------------------------------------------------
+
+// One entry per format. Multiple extensions can share an exporter.
+//
+// Note: This replaces the earlier exportFormats definition.
+
+const exportFormats = {
+  csv: {
+    description: "CSV elevation points",
+    mimeType: "text/csv",
+    extensions: [".csv"],
+    exporter: exportCSV
+  },
+
+  asc: {
+    description: "ESRI ASCII elevation grid",
+    mimeType: "text/plain",
+    extensions: [".asc"],
+    exporter: exportASC
+  },
+
+  tif: {
+    description: "GeoTIFF elevation grid",
+    mimeType: "image/tiff",
+    extensions: [".tif", ".tiff"],
+    exporter: exportGeoTIFF
+  }
+};
+
+
+// -------------------------------------------------------------------
+// SAVE RECTANGLE - MAIN ENTRY POINT
+// -------------------------------------------------------------------
+
+function getExportFileName(bounds, extension = "csv") {
+  return curBodyData.datasetName.toLowerCase() + "_(" +
+    bounds.latMin.toFixed(2) + "_" +
+    bounds.lonMin.toFixed(2) + ")_(" +
+    bounds.latMax.toFixed(2) + "_" +
+    bounds.lonMax.toFixed(2) + ")." +
+    extension;
+}
+
+/**
+ * Generate the planetary coordinate reference system
+ * for CSV and ESRI ASCII Grid exports.
+ *
+ * Uses WKT1, suitable for a conventional .prj sidecar.
+ */
+function exportPRJ(grid) {
+
+  const body = grid.body;
+  const radius = grid.referenceRadius;
+
+  const wkt =
+    `GEOGCS["${body} planetary geographic coordinates",` +
+      `DATUM["${body}_reference_sphere",` +
+        `SPHEROID["${body}_sphere",${radius},0]],` +
+      `PRIMEM["Reference_meridian",0],` +
+      `UNIT["degree",0.0174532925199433]]`;
+
+  return new Blob(
+    [wkt + "\n"],
+    { type: "text/plain;charset=utf-8" }
+  );
+}
+
+/**
+ * Download a Blob using the browser's normal
+ * download mechanism.
+ *
+ * Does not open another file picker.
+ */
+function downloadSidecar(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+
+    document.body.appendChild(link);
+
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+async function SaveRectangle() {
+
+  if (areaRectVertices.length === 0) {
+    alert("Please define an area rectangle before exporting.");
+    return;
+  }
+
+  try {
+
+    // Calculate the rectangle bounds.
+    const bounds = getRectangleBounds();
+
+    // Generate filename using your original naming convention.
+    const fileName = getExportFileName(bounds);
+
+    // Select output file and format.
+    const handle = await window.showSaveFilePicker({
+      suggestedName: fileName,
+      startIn: "downloads",
+      types: getExportFileTypes()
+    });
+
+    const extension = handle.name.split(".").pop().toLowerCase();
+
+    const format = Object.values(exportFormats).find(
+      entry => entry.extensions.includes("." + extension)
+    );
+
+    if (!format) {
+      throw new Error("Unsupported export format: " + extension);
+    }
+
+    // Show the progress bar.
+    showProgress(`Exporting ${extension.toUpperCase()} elevation data...`);
+
+    // Allow the browser to render the progress bar.
+    await new Promise(resolve =>
+      requestAnimationFrame(() => setTimeout(resolve, 0))
+    );
+
+    // Extract the selected elevation grid.
+    const grid = extractRectangleGrid(bounds);
+
+    console.log("Export grid:", {
+      width: grid.width,
+      height: grid.height,
+      samples: grid.elevations.length,
+      elevationBytes: grid.elevations.byteLength,
+      format: extension
+    });
+
+    // Open the selected file for writing.
+    const writable = await handle.createWritable();
+
+    try {
+      console.log("Starting export:", extension);
+
+      // All exporters now use the same interface.
+      await format.exporter(grid, writable, updateProgress);
+
+      await writable.close();
+
+      console.log("File write complete.");
+
+    } catch (error) {
+
+      // Abort an incomplete file if encoding or writing fails.
+      try {
+        await writable.abort();
+      } catch (abortError) {
+        console.warn("Could not abort file write:", abortError);
+      }
+
+      throw error;
+    }
+
+    // Generate a planetary CRS sidecar for text-based exports.
+    if (extension === "csv" || extension === "asc") {
+
+      const prjFileName =
+        handle.name.replace(/\.[^.]+$/, ".prj");
+
+      const prjBlob = exportPRJ(grid);
+
+      downloadSidecar(prjBlob, prjFileName);
+
+      console.log("PRJ sidecar download initiated:", prjFileName);
+    }    
+
+    console.log(
+      `Exported ${grid.width} x ${grid.height} elevations ` +
+      `to ${handle.name}`
+    );
+
+  } catch (error) {
+
+    // The user cancelled the file picker.
+    if (error.name === "AbortError") return;
+
+    console.error("Rectangle export failed:", error);
+    alert("Export failed: " + error.message);
+
+  } finally {
+
+    // Always restore the interface, whether the export
+    // succeeded, failed, or was cancelled.
+    hideProgress();
+  }
+}
+
+// -------------------------------------------------------------------
+// FILE PICKER OPTIONS
+// -------------------------------------------------------------------
+
+function getExportFileTypes() {
+
+  return Object.values(exportFormats).map(format => ({
+    description: format.description,
+    accept: {
+      [format.mimeType]: format.extensions
+    }
+  }));
+}
+
+
+// -------------------------------------------------------------------
+// FILE WRITER
+// -------------------------------------------------------------------
+
+async function saveExportFile(handle, data) {
+
+  const writable = await handle.createWritable();
+
+  try {
+    await writable.write(data);
+    await writable.close();
+  }
+  catch (error) {
+    await writable.abort();
+    throw error;
+  }
+}
+
+
+// -------------------------------------------------------------------
+// RECTANGLE BOUNDARIES
+// -------------------------------------------------------------------
+
+/**
+ * Extract longitude/latitude boundaries from four XYZ vertices.
+ */
+
+function getRectangleBounds() {
+
+  const longitudes = [];
+  const latitudes = [];
+
+  for (let i = 0; i < 4; i++) {
+
+    const index = i * 3;
+
+    longitudes.push(areaRectVertices[index]);
+    latitudes.push(areaRectVertices[index + 1]);
+  }
+
+  return {
+    lonMin: Math.min(...longitudes),
+    lonMax: Math.max(...longitudes),
+    latMin: Math.min(...latitudes),
+    latMax: Math.max(...latitudes)
+  };
+}
+
+
+// -------------------------------------------------------------------
+// TILE ELEVATION ACCESS
+// -------------------------------------------------------------------
+
+/**
+ * Read an elevation from one tile.
+ *
+ * lonIndex increases eastward.
+ * latIndex increases northward.
+ *
+ * The stored image is assumed to begin at the NORTHWEST corner.
+ *
+ * IMPORTANT:
+ * Your original implementation used:
+ *
+ *   tile.rows - latIndex
+ *
+ * The conventional row-major calculation is:
+ *
+ *   tile.rows - 1 - latIndex
+ *
+ * Verify this against your actual tile/image_data dimensions.
+ */
+
+function getTileElevation(tile, lonIndex, latIndex) {
+
+  const imageRow = tile.rows - 1 - latIndex;
+
+  const imageIndex =
+    imageRow * tile.columns + lonIndex;
+
+  const rawElevation = tile.image_data[imageIndex];
+
+  if (rawElevation === undefined) {
+    throw new Error("Tile elevation index out of range.");
+  }
+
+  if (!Number.isFinite(rawElevation) ||
+      rawElevation === exportSettings.sourceNoData) {
+    return exportSettings.noData;
+  }
+
+  return rawElevation * curBodyData.dataUnits;
+}
+
+
+// -------------------------------------------------------------------
+// TILE INTERSECTION
+// -------------------------------------------------------------------
+
+function tileIntersectsRectangle(tile, bounds) {
+
+  return (
+    tile.longitude_min <= bounds.lonMax &&
+    tile.longitude_max >= bounds.lonMin &&
+    tile.latitude_min <= bounds.latMax &&
+    tile.latitude_max >= bounds.latMin
+  );
+}
+
+
+// -------------------------------------------------------------------
+// GRID LAYOUT
+// -------------------------------------------------------------------
+
+/**
+ * Calculate the output raster dimensions and geographic placement.
+ *
+ * The grid is aligned to the sampling lattice of the source tiles.
+ * Its dimensions cover the selected rectangle, not merely the
+ * subset for which tile samples happen to be available.
+ *
+ * Assumes uniformly spaced, mutually aligned source tiles.
+ */
+
+function calculateGridLayout(bounds, tiles) {
+
+  const intersectingTiles = tiles.filter(tile =>
+    tileIntersectsRectangle(tile, bounds)
+  );
+
+  if (intersectingTiles.length === 0) {
+    throw new Error("No elevation tiles intersect the rectangle.");
+  }
+
+  const referenceTile = intersectingTiles[0];
+
+  const deltaLon =
+    (referenceTile.longitude_max - referenceTile.longitude_min) /
+    referenceTile.columns;
+
+  const deltaLat =
+    (referenceTile.latitude_max - referenceTile.latitude_min) /
+    referenceTile.rows;
+
+  if (!(deltaLon > 0 && deltaLat > 0)) {
+    throw new Error("Invalid tile resolution.");
+  }
+
+  // Check that all selected tiles have matching resolution
+  // and sample alignment.
+
+  for (const tile of intersectingTiles) {
+
+    const dx =
+      (tile.longitude_max - tile.longitude_min) /
+      tile.columns;
+
+    const dy =
+      (tile.latitude_max - tile.latitude_min) /
+      tile.rows;
+
+    if (Math.abs(dx - deltaLon) > deltaLon * 1e-8 ||
+        Math.abs(dy - deltaLat) > deltaLat * 1e-8) {
+      throw new Error("Selected tiles have different resolutions.");
+    }
+
+    const offsetX =
+      (tile.longitude_min - referenceTile.longitude_min) /
+      deltaLon;
+
+    const offsetY =
+      (tile.latitude_min - referenceTile.latitude_min) /
+      deltaLat;
+
+    if (Math.abs(offsetX - Math.round(offsetX)) > 1e-6 ||
+        Math.abs(offsetY - Math.round(offsetY)) > 1e-6) {
+      throw new Error("Selected tiles are not grid-aligned.");
+    }
+  }
+
+  // Find sample indices that lie inside the selection.
+  const epsilon = 1e-8;
+
+  const firstColumn = Math.ceil(
+    (bounds.lonMin - referenceTile.longitude_min) /
+    deltaLon - epsilon
+  );
+
+  const lastColumn = Math.floor(
+    (bounds.lonMax - referenceTile.longitude_min) /
+    deltaLon + epsilon
+  );
+
+  const firstRow = Math.ceil(
+    (bounds.latMin - referenceTile.latitude_min) /
+    deltaLat - epsilon
+  );
+
+  const lastRow = Math.floor(
+    (bounds.latMax - referenceTile.latitude_min) /
+    deltaLat + epsilon
+  );
+
+  const width = lastColumn - firstColumn + 1;
+  const height = lastRow - firstRow + 1;
+
+  if (width <= 0 || height <= 0) {
+    throw new Error("Selection contains no elevation samples.");
+  }
+
+  return {
+    width,
+    height,
+
+    west: referenceTile.longitude_min +
+          firstColumn * deltaLon,
+
+    south: referenceTile.latitude_min +
+           firstRow * deltaLat,
+
+    deltaLon,
+    deltaLat,
+    intersectingTiles
+  };
+}
+
+
+// -------------------------------------------------------------------
+// COPY ELEVATIONS FROM A TILE
+// -------------------------------------------------------------------
+
+/**
+ * Copy the portion of a source tile inside the output grid.
+ *
+ * The destination raster is row-major, with its first row
+ * at the northernmost latitude.
+ */
+
+function copyTileRegion(tile, layout, elevations) {
+
+  const dx =
+    (tile.longitude_max - tile.longitude_min) /
+    tile.columns;
+
+  const dy =
+    (tile.latitude_max - tile.latitude_min) /
+    tile.rows;
+
+  const east = layout.west +
+    (layout.width - 1) * layout.deltaLon;
+
+  const north = layout.south +
+    (layout.height - 1) * layout.deltaLat;
+
+  const epsilon = 1e-8;
+
+  // Source indices overlapping the output grid.
+  const firstX = Math.max(0, Math.ceil(
+    (layout.west - tile.longitude_min) / dx - epsilon
+  ));
+
+  const lastX = Math.min(tile.columns - 1, Math.floor(
+    (east - tile.longitude_min) / dx + epsilon
+  ));
+
+  const firstY = Math.max(0, Math.ceil(
+    (layout.south - tile.latitude_min) / dy - epsilon
+  ));
+
+  const lastY = Math.min(tile.rows - 1, Math.floor(
+    (north - tile.latitude_min) / dy + epsilon
+  ));
+
+  // Copy samples directly, without temporary sample objects.
+  for (let y = firstY; y <= lastY; y++) {
+
+    const latitude = tile.latitude_min + y * dy;
+
+    const destRow = layout.height - 1 -
+      Math.round(
+        (latitude - layout.south) / layout.deltaLat
+      );
+
+    for (let x = firstX; x <= lastX; x++) {
+
+      const longitude = tile.longitude_min + x * dx;
+
+      const destColumn = Math.round(
+        (longitude - layout.west) / layout.deltaLon
+      );
+
+      const destIndex =
+        destRow * layout.width + destColumn;
+
+      elevations[destIndex] =
+        getTileElevation(tile, x, y);
+    }
+  }
+}
+
+
+// -------------------------------------------------------------------
+// EXTRACT RECTANGULAR ELEVATION GRID
+// -------------------------------------------------------------------
+
+/**
+ * Construct a single raster covering the selected rectangle.
+ *
+ * Tiles may contribute to different sections of the same raster.
+ * Unavailable samples are filled with the configured NoData value.
+ *
+ * No interpolation or resampling is performed.
+ *
+ * @returns {ElevationGrid}
+ */
+
+function extractRectangleGrid(bounds) {
+
+  const layout = calculateGridLayout(bounds, tileArray);
+
+  const elevations = new Float32Array(
+    layout.width * layout.height
+  );
+
+  elevations.fill(exportSettings.noData);
+
+  for (const tile of layout.intersectingTiles) {
+    copyTileRegion(tile, layout, elevations);
+  }
+
+  return {
+    width: layout.width,
+    height: layout.height,
+
+    west: layout.west,
+    south: layout.south,
+
+    deltaLon: layout.deltaLon,
+    deltaLat: layout.deltaLat,
+
+    elevations,
+    noData: exportSettings.noData,
+
+    body: curBodyData.bodyName,
+    referenceRadius: curBodyData.referenceRadius,
+    elevationUnits: exportSettings.elevationUnits
+  };
+}
+
+
+// -------------------------------------------------------------------
+// GRID COORDINATES
+// -------------------------------------------------------------------
+
+/**
+ * Return the geographic position of a grid sample.
+ *
+ * row = 0 corresponds to the northernmost latitude.
+ * column = 0 corresponds to the westernmost longitude.
+ */
+
+function getGridCoordinates(grid, row, column) {
+
+  return {
+    longitude: grid.west + column * grid.deltaLon,
+
+    latitude: grid.south +
+      (grid.height - 1 - row) * grid.deltaLat
+  };
+}
+
+
+// -------------------------------------------------------------------
+// CSV EXPORTER
+// -------------------------------------------------------------------
+
+/**
+ * Export one record per valid elevation sample:
+ *
+ *   lon,lat,Elevation
+ *
+ * Missing samples are omitted, matching the point-list
+ * approach of the original CSV exporter.
+ */
+
+async function exportCSV(grid, writable, onProgress = null) {
+
+  const CHUNK_SIZE = 100000;
+  const total = grid.width * grid.height;
+
+  let lines = [];
+  let processed = 0;
+
+  await writable.write("lon,lat,Elevation\n");
+
+  onProgress?.(0);
+
+  for (let row = 0; row < grid.height; row++) {
+
+    const latitude =
+      grid.south +
+      (grid.height - 1 - row) * grid.deltaLat;
+
+    for (let col = 0; col < grid.width; col++) {
+
+      const elevation =
+        grid.elevations[row * grid.width + col];
+
+      if (Number.isFinite(elevation) &&
+          elevation !== grid.noData) {
+
+        const longitude =
+          grid.west + col * grid.deltaLon;
+
+        lines.push(
+          `${longitude},${latitude},${elevation}\n`
+        );
+      }
+
+      processed++;
+
+      if (lines.length >= CHUNK_SIZE) {
+
+        await writable.write(lines.join(""));
+        lines = [];
+
+        onProgress?.(processed / total);
+
+        // Allow the browser to refresh the progress display.
+        await new Promise(resolve =>
+          setTimeout(resolve, 0)
+        );
       }
     }
   }
-  else
-    alert("Please define an area rectangle before attempting to export");
+
+  if (lines.length > 0) {
+    await writable.write(lines.join(""));
+  }
+
+  onProgress?.(1);
+}
+
+// -------------------------------------------------------------------
+// ESRI ASCII GRID EXPORTER
+// -------------------------------------------------------------------
+
+/**
+ * Export the elevation raster as an ESRI ASCII Grid.
+ *
+ * Header:
+ *   ncols
+ *   nrows
+ *   xllcenter
+ *   yllcenter
+ *   cellsize
+ *   NODATA_value
+ *
+ * Values are written north-to-south, west-to-east.
+ *
+ * Standard ASCII Grid requires equal X and Y spacing in
+ * coordinate units. Because our grid uses degrees, this
+ * checks angular spacing, not equal distances in meters.
+ */
+
+async function exportASC(grid, writable, onProgress = null) {
+
+  const difference = Math.abs(
+    grid.deltaLon - grid.deltaLat
+  );
+
+  const tolerance =
+    Math.max(grid.deltaLon, grid.deltaLat) * 1e-8;
+
+  if (difference > tolerance) {
+    throw new Error(
+      "ESRI ASCII Grid requires equal angular grid spacing."
+    );
+  }
+
+  const header = [
+    `ncols         ${grid.width}`,
+    `nrows         ${grid.height}`,
+    `xllcenter     ${grid.west}`,
+    `yllcenter     ${grid.south}`,
+    `cellsize      ${grid.deltaLon}`,
+    `NODATA_value  ${grid.noData}`
+  ].join("\n") + "\n";
+
+  await writable.write(header);
+
+  onProgress?.(0);
+
+  for (let row = 0; row < grid.height; row++) {
+
+    const values = [];
+
+    for (let col = 0; col < grid.width; col++) {
+
+      const elevation =
+        grid.elevations[row * grid.width + col];
+
+      values.push(
+        Number.isFinite(elevation) ?
+          elevation : grid.noData
+      );
+    }
+
+    await writable.write(values.join(" ") + "\n");
+
+    onProgress?.((row + 1) / grid.height);
+
+    // Periodically yield to the browser.
+    if (row % 100 === 0) {
+      await new Promise(resolve =>
+        setTimeout(resolve, 0)
+      );
+    }
+  }
+}
+
+// -------------------------------------------------------------------
+// GEOTIFF EXPORTER
+// -------------------------------------------------------------------
+
+/**
+ * Export Float32 elevations to a geographic GeoTIFF.
+ *
+ * Requires geotiff.js:
+ *
+ *   https://github.com/geotiffjs/geotiff.js
+ *
+ * If using a browser script bundle, GeoTIFF must be
+ * available as a global object.
+ *
+ * IMPORTANT:
+ * This uses a user-defined spherical planetary CRS.
+ * Validate the resulting CRS and RasterPixelIsPoint
+ * interpretation using GDAL/QGIS before scientific use.
+ *
+ * The writer currently produces uncompressed TIFF data.
+ */
+
+async function exportGeoTIFF(grid, writable, onProgress = null) 
+{
+  onProgress?.(0);
+
+  if (typeof GeoTIFF === "undefined" ||
+      typeof GeoTIFF.writeArrayBuffer !== "function") {
+    throw new Error(
+      "GeoTIFF library not loaded. " +
+      "Load geotiff.js before exporting TIFF files."
+    );
+  }
+
+  // The stored grid positions describe sample centers,
+  // so use RasterPixelIsPoint rather than RasterPixelIsArea.
+  //
+  // Tiepoint at raster index (0, 0) corresponds to
+  // the northwest sample center.
+
+  const north =
+    grid.south + (grid.height - 1) * grid.deltaLat;
+
+  const metadata = {
+    width: grid.width,
+    height: grid.height,
+
+    BitsPerSample: [32],
+    SampleFormat: [3],       // IEEE floating point
+    SamplesPerPixel: 1,
+    PhotometricInterpretation: 1,
+
+    ModelPixelScale: [
+      grid.deltaLon,
+      grid.deltaLat,
+      0
+    ],
+
+    ModelTiepoint: [
+      0, 0, 0,
+      grid.west, north, 0
+    ],
+
+    GTModelTypeGeoKey: 2,          // Geographic
+    GTRasterTypeGeoKey: 2,         // PixelIsPoint
+    GeographicTypeGeoKey: 32767,  // User-defined
+    GeogAngularUnitsGeoKey: 9102, // Degrees
+
+    GeogSemiMajorAxisGeoKey:
+      grid.referenceRadius,
+
+    GeogSemiMinorAxisGeoKey:
+      grid.referenceRadius,
+
+    GeogCitationGeoKey:
+      `${grid.body} planetary geographic coordinates`,
+
+    GDAL_NODATA: String(grid.noData)
+  };
+
+  // Encode the TIFF in memory.
+  const buffer = await GeoTIFF.writeArrayBuffer(
+    grid.elevations,
+    metadata
+  );
+
+  onProgress?.(0.9);
+
+  // Write the resulting binary data to the selected file.
+  await writable.write(buffer);
+
+  onProgress?.(1);
 }
 
 async function SaveProfile()
@@ -1885,7 +2885,7 @@ function HeightStatisticsInEllipse(ellipseEdgeRange)
           if (focus0Dist + focus1Dist < borderDist) // point is inside ellipse
           {
             insideSampleCount++;
-            let curHeight = tile.image_data[tile.columns * (tile.rows - latID) + lonID];
+            let curHeight = tile.image_data[tile.columns * (tile.rows - latID) + lonID] * curBodyData.dataUnits;
             minHeight = Math.min(minHeight, curHeight);
             aveHeight += curHeight;
   
@@ -1893,7 +2893,7 @@ function HeightStatisticsInEllipse(ellipseEdgeRange)
           if (Math.abs(focus0Dist + focus1Dist - borderDist) < ellipseEdgeRange)  // point is "near" ellipse border
           {
             borderSampleCount++;
-            let curHeight = tile.image_data[tile.columns * (tile.rows - latID) + lonID];
+            let curHeight = tile.image_data[tile.columns * (tile.rows - latID) + lonID] * curBodyData.dataUnits;
 
             maxEdgeHeight = Math.max(maxEdgeHeight, curHeight);
             minEdgeHeight = Math.min(minEdgeHeight, curHeight);
@@ -1926,7 +2926,7 @@ function getHeightFromTileArray(lat, lon)
       var deltaLat = (tmpTile.latitude_max - tmpTile.latitude_min) / tmpTile.rows;
       var latID = Math.floor((lat - tmpTile.latitude_min) / deltaLat);
       var lonID = Math.floor((lon - tmpTile.longitude_min) / deltaLon);
-      curElev = tmpTile.image_data[tmpTile.columns * (tmpTile.rows - latID) + lonID] / 2;    // z
+      curElev = tmpTile.image_data[tmpTile.columns * (tmpTile.rows - latID) + lonID] * curBodyData.dataUnits;
     }
   }
   return curElev;
@@ -1981,6 +2981,10 @@ function drawScene_hiRes() {
   ///////////////////////////////////////////////////////////////////////////////////////////////////
   for (var i = 0; i < tileArray.length; i++) {
     var tile = tileArray[i];
+
+    gl_hiRes.uniform2f(gpuProgram_hiRes.aLongLatRange,
+      tile.longitude_max - tile.longitude_min, tile.latitude_max - tile.latitude_min);
+    gl_hiRes.uniform1f(gpuProgram_hiRes.aLatitudeDirection, tile.tex_inverted ? -1.0 : 1.0);
 
     // Set up the vertex buffer and connect it to the vertexPosition attribute in GLSL
     gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.vertex_buffer); // where to get data for drawing
@@ -2077,6 +3081,7 @@ function drawScene_hiRes() {
     gl_hiRes.activeTexture(gl_hiRes.TEXTURE1);
     gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, colorTex_hiRes);
     gl_hiRes.uniform1i(gpuProgram_hiRes.uColorSampler, 1);
+    gl_hiRes.uniform1f(gpuProgram_hiRes.texScale, texScale_nav);
 
     // now index buffer object & draw
     gl_hiRes.drawArrays(gl_hiRes.TRIANGLES, 0, 6);
@@ -2388,11 +3393,7 @@ function drawScene_threeD() {
   // and the low-resolution preview. 
   initUniforms_hiRes(gpuProgram_hiRes);
   gl_hiRes.uniform1f(gpuProgram_hiRes.aHeightScale, 1.0);  // Turn on relief mapping
-  gl_hiRes.uniform2f(
-    gpuProgram_hiRes.aLongLatRange,
-    (lonMax - lonMin) / 2,
-    (latMax - latMin) / 2
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform1i(gpuProgram_hiRes.aUseZoomCompensation, 0);
 
 
   ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2404,6 +3405,10 @@ function drawScene_threeD() {
 
     if (tile.threeD_vertices != null)
     {
+      gl_hiRes.uniform2f(gpuProgram_hiRes.aLongLatRange,
+        tile.longitude_max - tile.longitude_min, tile.latitude_max - tile.latitude_min);
+      gl_hiRes.uniform1f(gpuProgram_hiRes.aLatitudeDirection, tile.tex_inverted ? -1.0 : 1.0);
+
       // Set up the vertex buffer and connect it to the vertexPosition attribute in GLSL
       gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, tile.threeD_vertices); // where to get data for drawing
       gl_hiRes.vertexAttribPointer(
@@ -2635,22 +3640,21 @@ function drawScene_nav(gl) {
 // These need to use the data defined above!
 function initUniforms_nav(gpuProgram) {
   gl_nav.uniform2f(gpuProgram.aLongLatRange, 359.5 - 0.5, 89.5 - -89.5); // lonMax - lonMin, latMax - latMin
+  gl_nav.uniform1f(gpuProgram.aLatitudeDirection, -1.0);
+  gl_nav.uniform1i(gpuProgram.aUseZoomCompensation, 0);
   gl_nav.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);  // Why are the units of the nav map different?
-  gl_nav.uniform1f(gpuProgram.aReliefScale, curBodyData.navReliefScale);
+  gl_nav.uniform1f(gpuProgram.aReliefScale, curBodyData.navReliefScale * curBodyData.hiresReliefScale);
   gl_nav.uniform1f(gpuProgram.aHeightScale, 0.0);
   gl_nav.uniform3fv(gpuProgram.aLightDir, LightDir);
   gl_nav.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_nav.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
   gl_nav.uniform1f(gpuProgram.aMPerDegAtEq, curBodyData.eqMetersPerDegree);
+  gl_nav.uniform1f(gpuProgram.aDataUnits, curBodyData.dataUnits);
 }
 
 // 512
 function initUniforms_hiRes(gpuProgram) {
-  gl_hiRes.uniform2f(
-    gpuProgram.aLongLatRange,
-    viewSize_hiRes * 2,
-    viewSize_hiRes
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
   gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
@@ -2658,15 +3662,14 @@ function initUniforms_hiRes(gpuProgram) {
   gl_hiRes.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_hiRes.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
   gl_hiRes.uniform1f(gpuProgram.aMPerDegAtEq, curBodyData.eqMetersPerDegree);
+  gl_hiRes.uniform1f(gpuProgram.aDataUnits, curBodyData.dataUnits);
 }
 
 // 512
 function initUniforms_lowResPreview(gpuProgram) {
-  gl_hiRes.uniform2f(
-    gpuProgram.aLongLatRange,
-    viewSize_hiRes * 2,
-    viewSize_hiRes
-  ); // 218.5 - 202.5, -33.75 - -45.0); // lonMax - lonMin, latMax - latMin
+  gl_hiRes.uniform2f(gpuProgram.aLongLatRange, 360.0, 180.0);
+  gl_hiRes.uniform1f(gpuProgram.aLatitudeDirection, 1.0);
+  gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
   gl_hiRes.uniform1f(gpuProgram.aHeightScale, 0.0);
@@ -2674,6 +3677,7 @@ function initUniforms_lowResPreview(gpuProgram) {
   gl_hiRes.uniform3fv(gpuProgram.aMonochromeColor, curBodyData.monochromeColor);
   gl_hiRes.uniform1f(gpuProgram.aUseMono, curBodyData.useMono);
   gl_hiRes.uniform1f(gpuProgram.aMPerDegAtEq, curBodyData.eqMetersPerDegree);
+  gl_hiRes.uniform1f(gpuProgram.aDataUnits, curBodyData.dataUnits);
 }
 
 /*
@@ -2704,6 +3708,8 @@ function initShaderVariables(gl, gpuProgram) {
     gpuProgram,
     "longLatRange"
   );
+  gpuProgram.aLatitudeDirection = gl.getUniformLocation(gpuProgram, "latitudeDirection");
+  gpuProgram.aUseZoomCompensation = gl.getUniformLocation(gpuProgram, "useZoomCompensation");
   gpuProgram.aHeightRange = gl.getUniformLocation(
     gpuProgram,
     "heightRange"
@@ -2719,6 +3725,7 @@ function initShaderVariables(gl, gpuProgram) {
     "mPerDegAtEq"
   );
   gpuProgram.texScale = gl.getUniformLocation(gpuProgram, "texScale");
+  gpuProgram.aDataUnits = gl.getUniformLocation(gpuProgram, "dataUnits");
 
   gpuProgram.aMonochromeColor = gl.getUniformLocation(gpuProgram, "monoColor");
   gpuProgram.aUseMono = gl.getUniformLocation(gpuProgram, "useMono");
@@ -3451,8 +4458,6 @@ async function initTextures_hiRes_afterLoad(){
   }
 }
 
-
-
 async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
   // Note: We don't have to pre-generate the texture objects because entries will not be
   // stored in the panelArray before they are loaded.  When they are put into the
@@ -3471,7 +4476,6 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
 
   curPanel = newPanelKey;
 
-  
   // load module to compute panel coordinates
   let calculate_img_name = await import('./calculate_img.js');
 
@@ -3515,7 +4519,7 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
     tileArray.push(newTiles[i]);
   }
 
-if (centerOnRequestedPoint)
+  if (centerOnRequestedPoint)
   {
     // Coordinate-entry mode: center exactly on the requested coordinate.
     viewCenter_hiRes[0] = mouse_click_longitude;
@@ -3531,7 +4535,7 @@ if (centerOnRequestedPoint)
   viewSize_hiRes = DpanelHeightLat() / 2;
 
   // Color Texture ... Need to only do this on the first pass.
-    if (colorTex_hiRes == null)
+  if (colorTex_hiRes == null)
   {
     colorTex_hiRes = gl_hiRes.createTexture();
     gl_hiRes.bindTexture(gl_hiRes.TEXTURE_2D, colorTex_hiRes);
@@ -3567,8 +4571,8 @@ if (centerOnRequestedPoint)
       gl_hiRes.NEAREST
     );
 
-  // now create an image object that will be loaded from server
-  // async
+    // now create an image object that will be loaded from server
+    // async
     fetchColorMap_hiRes(colorTex_hiRes);
   }
 
@@ -4117,8 +5121,10 @@ function renderHeightProfile(gl, maxSize) {
   var vertexPosition = gl.getAttribLocation(profileProgram, "pos");
   var uPMatrix = gl.getUniformLocation(profileProgram, "uPMatrix");
   var uTex = gl.getUniformLocation(profileProgram, "heightMap");
+  var uDataUnits = gl.getUniformLocation(profileProgram, "dataUnits");
 
   gl.uniformMatrix4fv(uPMatrix, false, pMatrix);
+  gl.uniform1f(uDataUnits, curBodyData.dataUnits);
 
   var profileVertBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, profileVertBuffer);
@@ -4161,10 +5167,9 @@ function ClearPlots()
 {
   pathVerts = [];
   profileData = [];
-
   document.getElementById("imgAreaThreeD").setAttribute("style", "display:none");
   areaRectDefined = false;
-  
+   
   ResetProfileSlopePoints();
   
   UpdateProfileGraph([]);
@@ -4178,8 +5183,6 @@ function ResetProfileSlopePoints()
   profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
   profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 3});
   profileSlopePoints.push({x: -1000, y: 0, color: "red", size: 5});  // One extra for the point that follows the cursor
-  
-
   nSlopePoints = 0;
   slopeInitialized = false;
   curSlopeCursor = [];
@@ -4596,7 +5599,6 @@ function UpdateProfileGraph(graphData) {
   while (tmp.length) profileGraphPoints.push(tmp.splice(0, 4));
 
   UpdateDownloadButtonVisibility();
-  
   profile_xScale.domain(d3.extent(profileGraphPoints.map((x) => x[0])));
   // console.log("x-range: " + d3.extent(profileGraphPoints.map((x) => x[0])));
   profile_svg

@@ -308,6 +308,5 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
         }
     }
 
-
     await readCompletePromise;
 }

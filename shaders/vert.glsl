@@ -8,6 +8,7 @@ uniform mat4 uMVMatrix;
 uniform mat4 uPMatrix;
 
 uniform float heightScale;
+uniform float dataUnits;
 uniform vec2 longLatRange;
 uniform vec2 heightRange;
 uniform float reliefScale;
@@ -27,7 +28,7 @@ void main(void)
         // Turn height sampling off if not used (optimizer should work since heightScale is uniform)
         // Note that the x,y coordinates are in degrees, so we have to account for that when setting the height
         if (heightScale > .001)                 
-                pos.z = texture(uSampler, aVertexTextureCoords).r * heightScale / (mPerDegAtEq * cos(LongLat.y));
+                pos.z = texture(uSampler, aVertexTextureCoords).r * dataUnits * heightScale / (mPerDegAtEq * cos(LongLat.y));
 
         vTextureCoord = aVertexTextureCoords;
         gl_Position = uPMatrix * uMVMatrix * vec4(pos, 1.0);
