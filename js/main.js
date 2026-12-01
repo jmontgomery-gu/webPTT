@@ -544,6 +544,7 @@ var tileArray = []; // This will hold arrays of texture panel data, starting wit
 var threeD_azimuth = -45;
 var threeD_altitude = 30;
 var threeD_fov = 30;
+var threeD_projection = 2;  // 3D surface projection: 0 = plain lon/lat, 1 = uniform cos(center lat), 2 = sinusoidal
 var rotating3D = false;
 var zooming3D = false;
 
@@ -3405,7 +3406,8 @@ function drawScene_threeD() {
   initUniforms_hiRes(gpuProgram_hiRes);
   gl_hiRes.uniform1f(gpuProgram_hiRes.aHeightScale, 1.0);  // Turn on relief mapping
   gl_hiRes.uniform1i(gpuProgram_hiRes.aUseZoomCompensation, 0);
-
+  gl_hiRes.uniform1i(gpuProgram_hiRes.aProjectionMode, threeD_projection);
+  gl_hiRes.uniform2f(gpuProgram_hiRes.aProjCenter, (lonMin + lonMax) / 2.0, (latMin + latMax) / 2.0);
 
   ///////////////////////////////////////////////////////////////////////////////////////////////////
   // Now draw the tiles.  We loop through the tile array and draw each tile's geometry with
@@ -3667,6 +3669,7 @@ function initUniforms_nav(gpuProgram) {
 // 512
 function initUniforms_hiRes(gpuProgram) {
   gl_hiRes.useProgram(gpuProgram);
+  gl_hiRes.uniform1i(gpuProgram.aProjectionMode, 0);  // Only the 3D view uses a projection
   gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
@@ -3732,6 +3735,8 @@ function initShaderVariables(gl, gpuProgram) {
     "reliefScale"
   );
   gpuProgram.aHeightScale = gl.getUniformLocation(gpuProgram, "heightScale");
+  gpuProgram.aProjectionMode = gl.getUniformLocation(gpuProgram, "projectionMode");
+  gpuProgram.aProjCenter = gl.getUniformLocation(gpuProgram, "projCenter");
   gpuProgram.aLightDir = gl.getUniformLocation(gpuProgram, "lightDir");
   gpuProgram.aMPerDegAtEq = gl.getUniformLocation(
     gpuProgram,
