@@ -311,7 +311,7 @@ class tileInfo {
   // Functions for a 3D rendering of a selected area patch on the surface
   setupTileAreaMesh(gl, lonMin, latMin, lonMax, latMax)
   {
-    this.releaseTile3DResources();
+    this.releaseTile3DResources(gl);
     
     if (lonMin > this.longitude_max || lonMax < this.longitude_min || latMin > this.latitude_max || latMax < this.latitude_min)
       return;
@@ -668,13 +668,14 @@ function selectBody(bodyData)
   for (let i = 0; i < tileArray.length; i++)
     tileArray[i].releaseOpenGLBuffers(gl_hiRes);
   tileArray = [];
+  if (previewTexObj != null)
+    fetchLowResMap(gl_hiRes, previewTexObj);  // Otherwise the hi-res setup will fetch it for the current body.
   fetchLowResMap(gl_nav, heightTex_nav);
-  fetchLowResMap(gl_hiRes, previewTexObj);
   initBuffers_nav();
-  initUniforms_nav(gl_nav);
+  initUniforms_nav(gpuProgram_nav);
   ClearPlots();
   drawScene_hiRes();
-  drawScene_nav();
+  drawScene_nav(gl_nav);
 }
 
 
@@ -839,14 +840,16 @@ function mymain() {
     drawScene_hiRes(gl_hiRes);
     requestAnimationFrame(drawloop);
     // Update FPS display
-    if (!fpsStart) {
-      fpsStart = performance.now();
-    }
-    fpsFrames++;
-    if (performance.now() - fpsStart >= 1000) {
-      fpsDisplay.textContent = "FPS: " + fpsFrames;
-      fpsStart = performance.now();
-      fpsFrames = 0;
+    if (fpsDisplay) {
+      fpsFrames++;
+      if (!fpsStart) {
+        fpsStart = performance.now();
+      }
+      if (performance.now() - fpsStart >= 1000) {
+        fpsDisplay.textContent = "FPS: " + fpsFrames;
+        fpsStart = performance.now();
+        fpsFrames = 0;
+      }
     }
     // await new Promise(r => setTimeout(r, 100)); // Pause to avoid 100% gpu usage with a single instance of this!
   }
@@ -994,10 +997,13 @@ function addCanvas() {
   div_tag.margin = 10;
   grid.appendChild(div_tag);
 
-  const fpsDisplay = document.createElement("div");
-  fpsDisplay.id = "hires-fps";
-  fpsDisplay.textContent = "FPS: --";
-  div_tag.appendChild(fpsDisplay);
+  // The FPS readout is a debug aid: enable it by loading the page with ?debug in the URL.
+  if (new URLSearchParams(window.location.search).has("debug")) {
+    const fpsDisplay = document.createElement("div");
+    fpsDisplay.id = "hires-fps";
+    fpsDisplay.textContent = "FPS: --";
+    div_tag.appendChild(fpsDisplay);
+  }
 
   // high resolution canvas
   div_tag = document.querySelector("#highres_div");
@@ -1721,7 +1727,7 @@ function addCanvas() {
   body.addEventListener("wheel", (event) => {
     event.preventDefault();
     return;
-  });
+  }, { passive: false });
 
   // This is an attempt to resize the display based on the window size.
   window.addEventListener("resize", (event) => {
@@ -3644,6 +3650,7 @@ function drawScene_nav(gl) {
 
 // These need to use the data defined above!
 function initUniforms_nav(gpuProgram) {
+  gl_nav.useProgram(gpuProgram);  // Uniform locations are only valid for the current program.
   gl_nav.uniform2f(gpuProgram.aLongLatRange, 359.5 - 0.5, 89.5 - -89.5); // lonMax - lonMin, latMax - latMin
   gl_nav.uniform1f(gpuProgram.aLatitudeDirection, -1.0);
   gl_nav.uniform1i(gpuProgram.aUseZoomCompensation, 0);
@@ -3659,6 +3666,7 @@ function initUniforms_nav(gpuProgram) {
 
 // 512
 function initUniforms_hiRes(gpuProgram) {
+  gl_hiRes.useProgram(gpuProgram);
   gl_hiRes.uniform1i(gpuProgram.aUseZoomCompensation, 1);
   gl_hiRes.uniform2f(gpuProgram.aHeightRange, curBodyData.elevationMin, curBodyData.elevationMax);
   gl_hiRes.uniform1f(gpuProgram.aReliefScale, curBodyData.hiresReliefScale);
