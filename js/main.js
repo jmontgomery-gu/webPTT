@@ -1556,6 +1556,11 @@ function addCanvas() {
           firstPathPointMoved = true;
         }
         drawScene_hiRes();
+        if (pathVerts.length < 6 ||
+            !findTile([pathVerts[0], pathVerts[1]]) ||
+            !findTile([pathVerts[3], pathVerts[4]])) {
+          return; // Incomplete path or endpoint outside loaded tiles; no profile to render.
+        }
         renderHeightProfile(gl_hiRes, 1024);
   
         LogNewParagraph();
@@ -5351,7 +5356,7 @@ function CreateProfileGraph(graphData) {
         // console.log((px) + ", " + (py));
   
         let i = 0;
-        while(profileGraphPoints[i][0] < px)
+        while(i < profileGraphPoints.length - 1 && profileGraphPoints[i][0] < px)
           i++;
   
         profileSlopePoints[nSlopePoints] = { x: profileGraphPoints[i][0], y: profileGraphPoints[i][1], color: "red", size: 3 };
@@ -5403,7 +5408,7 @@ function CreateProfileGraph(graphData) {
     }
 
     document.onmousemove = (e) => {
-      if (e.target.id == "graph_div" && profileGraphPoints != null && profileGraphPoints.length > 0)
+      if (e.target.id == "graph_div" && profileGraphPoints != null && profileGraphPoints.length > 0 && pathVerts.length >= 6)
       {
         var d = d3.pointer(e, svg.node());
         var px = (profile_xScale.invert(d[0] - marginLeft));
@@ -5412,7 +5417,7 @@ function CreateProfileGraph(graphData) {
         // console.log((px) + ", " + (py));
   
         let i = 0;
-        while(profileGraphPoints[i][0] < px)
+        while(i < profileGraphPoints.length - 1 && profileGraphPoints[i][0] < px)
           i++;
 
         profileSlopePoints[2].x = profileGraphPoints[i][0];
