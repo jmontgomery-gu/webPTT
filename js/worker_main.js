@@ -1,5 +1,20 @@
 /**
- * Writes height data to Local Private Storage
+ * @brief Calls writeData() to write height data to Local Private Storage
+ * 
+ * @param {@type Object} meta_data - info about NASA .img file 
+ * @param {@type string} slice_name - file name for this sub-tile 
+ * @param {@type Array<ArrayBuffer>} tile_buff_stack - height data for this sub-tile 
+ * @returns {@type string}  name - sub-tile written
+ */
+async function timedWrite(meta_data, slice_name, tile_buff_stack){
+
+    const file_name = await writeData(meta_data, slice_name, tile_buff_stack);
+
+    return file_name;
+}
+
+/**
+ * @brief Writes height data to Local Private Storage
  * @param {@type Object} meta_data - info about NASA .img file
  * @param {@type string} slice_name - file name for this sub-tile 
  * @param {@type Array<ArrayBuffer>} tile_buff_stack - height data for this sub-tile
@@ -35,7 +50,7 @@ async function writeData(meta_data, slice_name, tile_buff_stack){
 }
 
 /**
- * @breif Download NASA *.img Panel, Parse into 64 sub-tiles (grouped by quarter-panel) and write to Local Private Storage
+ * @brief Download NASA *.img Panel, Parse into 64 sub-tiles (grouped by quarter-panel) and write to Local Private Storage
  * @param {@type Object} xml_collection -- contains meta data for NASA File
  * @param {@type Array<Array<latitude-prefix>, Array<longitude-suffix>} param1 
  */
@@ -61,95 +76,50 @@ async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
      * iterator over latitude-prefix-names 
      */
     for( let lat_name_portion of lat_prefix.reverse()){
-        // array of arrayBuffer to store data for each sub-tile 
-        const l1 = [];
-        const l2 = [];
-        const l3 = [];
-        const l4 = [];
-        const l5 = [];
-        const l6 = [];
-        const l7 = [];
-        const l8 = [];
+        
         console.log(lat_name_portion);
 
         /**
-         * each latitude has 8 cooresponding sub-tiles assoicated with it.
-         * l1, l2... contains the data assoicated with sub-tile (starting from left -- > right)
+         * each latitude has 8 corresponding sub-tiles associated with it.
+         * l1, l2... contains the data associated with sub-tile (starting from left -- > right)
          */
-        for(let rows = 0; rows < MAX_ROWS; rows++){
-            let chunk1 = ldem_raw_data.slice(from_pos, to_pos);
-            //l1.push(Array.from(new Uint8Array(chunk1)));
-            l1.push(chunk1);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
 
-            //console.log(l1);
+        console.log("Processing 8 tiles for latitude: " + lat_name_portion);
 
-            let chunk2 = ldem_raw_data.slice(from_pos, to_pos);
-            l2.push(chunk2);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk3 = ldem_raw_data.slice(from_pos, to_pos);
-            l3.push(chunk3);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk4 = ldem_raw_data.slice(from_pos, to_pos);
-            l4.push(chunk4);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk5 = ldem_raw_data.slice(from_pos, to_pos);
-            l5.push(chunk5);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk6 = ldem_raw_data.slice(from_pos, to_pos);
-            l6.push(chunk6);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk7 = ldem_raw_data.slice(from_pos, to_pos);
-            l7.push(chunk7);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
-
-            let chunk8 = ldem_raw_data.slice(from_pos, to_pos);
-            l8.push(chunk8);
-            from_pos += MAX_COLS__IN_BYTES;
-            to_pos += MAX_COLS__IN_BYTES;
+        const tiles = Array.from({length: 8}, () => []);
+        for (let rows = 0; rows < MAX_ROWS; rows++) {
+            for (let tileIndex = 0; tileIndex < 8; tileIndex++) {
+                const chunk = ldem_raw_data.subarray(from_pos, to_pos); 
+                tiles[tileIndex].push(chunk);
+                from_pos += MAX_COLS__IN_BYTES;
+                to_pos += MAX_COLS__IN_BYTES;
+            }
         }
+        
         console.log("Processed 8 tiles");
 
         // now write out the eight tiles for this latitude
         // for each array (stack) write data to Local Private Storage
         let n = "";
         let idx = 0;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[0], l1 );
+/*
+        await Promise.all(
+            tiles.map(async (tile, index) => {
+                const slice_name = lat_name_portion + long_suffix[index];
+                n = await writeData(xml_collection, slice_name, tile);
+                console.log(`completed tile: ${slice_name} of ${xml_collection.filename}`);
+            })
+        );
+        */
 
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[1], l2 );
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[2], l3 );
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[3], l4 );
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[4], l5 );
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[5], l6);
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[6], l7 );
-
-        idx++;
-        n = await writeData(xml_collection, lat_name_portion + long_suffix[7], l8 );
-
-        console.log(`completed tile: ${lat_name_portion} of ${xml_collection.filename}`);
+        await Promise.all(
+            tiles.map((tileData, i) => 
+                timedWrite(xml_collection, 
+                    lat_name_portion + long_suffix[i], 
+                    tileData
+                )
+            )
+        );
         
     }
 
@@ -169,7 +139,7 @@ self.onmessage = async function(params){
     //let meta_data = await getMetaData();
     try{
         const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
-        //const origin = "https://127.0.0.1:5500/webPTT/img/LOLA_data/ldem512/";
+        //const origin = "https://127.0.0.1:5500/img/LOLA_data/ldem512/";
 
         // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
         const filename = params.data.meta.filename + ".img";
