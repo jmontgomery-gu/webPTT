@@ -22,8 +22,8 @@ No installation is required. webPTT is a web-based application and can be access
 
 Black corner triangles on the navigation map indicate that the corresponding NASA source
 directory is not in browser storage. Select a panel to load it; the marker is not a
-separate button. Use **Show undownloaded panel indicators** in Settings to show or hide
-them. A directory can exist even if a download was incomplete.
+separate button. Enable **Show undownloaded panel indicators** in Settings to show
+them; they are hidden by default. A directory can exist even if a download was incomplete.
 
 ## Notes
 - Ensure you have a stable internet connection for optimal performance.
