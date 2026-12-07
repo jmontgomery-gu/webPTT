@@ -19,6 +19,12 @@ No installation is required. webPTT is a web-based application and can be access
 2. Use the navigation tools to explore the topographic map.
 3. Select analysis tools from the tool sidebar to perform various data  analyses.
 4. Export your results using the export options available from the sidebar.
+
+Black corner triangles on the navigation map indicate that the corresponding NASA source
+directory is not in browser storage. Select a panel to load it; the marker is not a
+separate button. Use **Show undownloaded panel indicators** in Settings to show or hide
+them. A directory can exist even if a download was incomplete.
+
 ## Notes
 - Ensure you have a stable internet connection for optimal performance.
 - For best results, use modern web browsers such as Google Chrome, Mozilla Firefox, or Microsoft Edge.
