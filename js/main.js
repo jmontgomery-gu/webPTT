@@ -495,6 +495,13 @@ var gridProgram_nav;
 var gridVertBuffer_nav = null;
 var gridIndexBuffer_nav = null;
 var gridIndexLength = 0;
+var uncachedPanelBounds_nav = [];
+var uncachedPanelBoundsDirty_nav = false;
+var showDownloadIndicators_nav = true;
+var uncachedMarkerVertBuffer_nav = null;
+var uncachedMarkerVertexCount_nav = 0;
+var uncachedMarkerLayout_nav = null;
+var cachedPanelRefreshId = 0;
 var curPanel = 25;
 var curPanelVertBuffer_nav = null;
 var panelWidthLon = 2.0 * curBodyData.panelSizeDeg;
@@ -674,6 +681,7 @@ function OnSettingsCancel()
 function selectBody(bodyData)
 {
   curBodyData = bodyData;
+  refreshCachedPanels_nav();
   for (let i = 0; i < tileArray.length; i++)
     tileArray[i].releaseOpenGLBuffers(gl_hiRes);
   tileArray = [];
@@ -822,6 +830,7 @@ function mymain() {
       console.log(gpuProgram_hiRes);
       initHeigthTexture_nav();
       initBuffers_nav();
+      refreshCachedPanels_nav();
 
       initializeToolBuffers();
 
@@ -1097,6 +1106,12 @@ function addCanvas() {
     moonData.useMono = false;
     marsData.useMono = false;
     drawScene_hiRes();
+  });
+
+  const downloadIndicators = document.getElementById("showDownloadIndicators");
+  showDownloadIndicators_nav = downloadIndicators.checked;
+  downloadIndicators.addEventListener("input", (event) => {
+    showDownloadIndicators_nav = event.target.checked;
   });
 
   imgSettings.addEventListener("click", (event) => {
@@ -3406,7 +3421,7 @@ function drawScene_threeD() {
 
   // Back the camera off in proportion to how much the default field of view was narrowed (relative to the original
   // 30 degrees) so that the patch is framed the same size but with less perspective distortion.
-  var camDist = size * Math.tan(15.0 * degToRad) / Math.tan(threeD_defaultFov / 2.0 * degToRad);
+  var camDist = 1.5 * size * Math.tan(15.0 * degToRad) / Math.tan(threeD_defaultFov / 2.0 * degToRad);
 
   // The clipping planes scale with the patch so that very small areas are not clipped by a fixed near plane
   var pMatrix = mat4.create();
@@ -3759,9 +3774,26 @@ function drawScene_nav(gl) {
   gl.uniform3f(uLineColor, 0.0, 0.0, 0.0);
 
   gl.enableVertexAttribArray(vertexPosition);
+  const markerLayout = [gl.canvas.width, gl.canvas.height, gl.canvas.clientWidth, gl.canvas.clientHeight, viewSize_nav];
+  if (uncachedPanelBoundsDirty_nav || uncachedMarkerLayout_nav == null ||
+      markerLayout.some((value, i) => value !== uncachedMarkerLayout_nav[i])) {
+    const markers = buildUncachedPanelMarkers(uncachedPanelBounds_nav, markerLayout);
+    gl.bindBuffer(gl.ARRAY_BUFFER, uncachedMarkerVertBuffer_nav);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(markers), gl.STATIC_DRAW);
+    uncachedMarkerVertexCount_nav = markers.length / 3;
+    uncachedMarkerLayout_nav = markerLayout;
+    uncachedPanelBoundsDirty_nav = false;
+  }
   gl.bindBuffer(gl.ARRAY_BUFFER, gridVertBuffer_nav);
   gl.vertexAttribPointer(vertexPosition, 3, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.LINES, 0, gridIndexLength);
+
+  if (showDownloadIndicators_nav && uncachedMarkerVertexCount_nav > 0) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, uncachedMarkerVertBuffer_nav);
+    gl.vertexAttribPointer(vertexPosition, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform3f(uLineColor, 0.0, 0.0, 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, uncachedMarkerVertexCount_nav);
+  }
 
   //////////////////////////////////////////////////////////////////////////////////
   // And draw the currently selected quarter-tile
@@ -4056,6 +4088,9 @@ function initBuffers_nav() {
     gl_nav.STATIC_DRAW
   );
   gl_nav.bindBuffer(gl_nav.ARRAY_BUFFER, null);
+
+  if (uncachedMarkerVertBuffer_nav == null)
+    uncachedMarkerVertBuffer_nav = gl_nav.createBuffer();
 
   // Create the grid index buffer
   gridIndexBuffer_nav = gl_nav.createBuffer();
@@ -4478,6 +4513,82 @@ function panelCoords(key, latitudeSize, longitudeSize) {
   return [top - (keyRow + 1) * latitudeSize, keyCol * longitudeSize]; // We add one to keyRow to get the lower-left coordinate
 }
 
+function buildUncachedPanelMarkers(panelBounds, layout) {
+  const [canvasWidth, canvasHeight, clientWidth, clientHeight, viewSize] = layout;
+  const vertices = [];
+  if (canvasWidth <= 0 || canvasHeight <= 0 || clientWidth <= 0 || clientHeight <= 0)
+    return vertices;
+
+  const xPerPixel = 2 * viewSize * canvasWidth / canvasHeight / clientWidth;
+  const yPerPixel = 2 * viewSize / clientHeight;
+  for (let i = 0; i < panelBounds.length; i += 4) {
+    const lon = panelBounds[i];
+    const lat = panelBounds[i + 1];
+    const right = panelBounds[i + 2];
+    const top = panelBounds[i + 3];
+    const size = Math.min(10, (right - lon) / xPerPixel - 4, (top - lat) / yPerPixel - 4);
+    if (size < 4)
+      continue;
+
+    const left = lon;
+    const upper = top;
+    const width = size * xPerPixel;
+    const height = size * yPerPixel;
+    vertices.push(left, upper, 0.16, left, upper - height, 0.16, left + width, upper, 0.16);
+  }
+  return vertices;
+}
+
+function findUncachedPanelBounds(datasetName, directoryNames, imgNameFromLatLon) {
+  const isMoon = datasetName === "LOLA";
+  const panelHeight = isMoon ? 22.5 : 44.0;
+  const panelWidth = isMoon ? 45.0 : 90.0;
+  const latitudeLimit = isMoon ? 90.0 : 88.0;
+  const uncached = [];
+  const panelNames = new Map();
+
+  for (let lat = -latitudeLimit; lat < latitudeLimit; lat += panelHeight) {
+    for (let lon = 0; lon < 360; lon += panelWidth) {
+      const sourceRow = isMoon ? Math.floor((lat + 90) / 45) : (lat + 88) / 44;
+      const sourceKey = sourceRow + ":" + Math.floor(lon / 90);
+      if (!panelNames.has(sourceKey))
+        panelNames.set(sourceKey, imgNameFromLatLon(lat + panelHeight / 2, lon + panelWidth / 2, datasetName));
+      const name = panelNames.get(sourceKey);
+      if (!directoryNames.has(name))
+        uncached.push(lon, lat, lon + panelWidth, lat + panelHeight);
+    }
+  }
+  return uncached;
+}
+
+async function refreshCachedPanels_nav() {
+  const refreshId = ++cachedPanelRefreshId;
+  const datasetName = curBodyData.datasetName;
+  uncachedPanelBounds_nav = [];
+  uncachedPanelBoundsDirty_nav = true;
+  try {
+    const calculateImg = await import('./calculate_img.js');
+    const root = await navigator.storage.getDirectory();
+    const directoryNames = new Set();
+    for await (const [name, handle] of root.entries()) {
+      if (handle.kind === "directory")
+        directoryNames.add(name);
+    }
+    if (refreshId !== cachedPanelRefreshId)
+      return;
+    uncachedPanelBounds_nav = findUncachedPanelBounds(
+      datasetName, directoryNames, calculateImg.img_name_from_lat_lon
+    );
+    uncachedPanelBoundsDirty_nav = true;
+  } catch (error) {
+    if (refreshId === cachedPanelRefreshId) {
+      uncachedPanelBounds_nav = [];
+      uncachedPanelBoundsDirty_nav = true;
+      console.error("Unable to read cached NASA panels:", error);
+    }
+  }
+}
+
 // This should take a panel number, call the persistent storage, and then for each of the jack-panels returned, call
 // a stripped-down version of fetchHeightMap that sets up the OpenGL buffers.
 //
@@ -4715,6 +4826,7 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
     res = await load_resource.lbl_load_resources_main(fn, sub_tile_file_names);
   }
   console.log('external resources');
+  refreshCachedPanels_nav();
 
 
   // Clear out the old tiles
