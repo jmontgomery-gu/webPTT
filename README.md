@@ -20,6 +20,9 @@ No installation is required. webPTT is a web-based application and can be access
 3. Select analysis tools from the tool sidebar to perform various data  analyses.
 4. Export your results using the export options available from the sidebar.
 
+Profile CSV exports contain latitude and longitude in degrees, surface distance in
+kilometers, and elevation in meters, in that column order.
+
 Black corner triangles on the navigation map indicate that the corresponding NASA source
 directory is not in browser storage. Select a panel to load it; the marker is not a
 separate button. Enable **Show undownloaded panel indicators** in Settings to show
