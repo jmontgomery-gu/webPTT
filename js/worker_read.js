@@ -69,11 +69,12 @@ self.onmessage = async function (params) {
     }
   }
   catch(err){
-    console.log(`directory not loaded yet: ${directory_name}`);
+    console.error(`Could not read panel ${directory_name} from local storage:`, err);
     self.postMessage({
       success: false,
       imgBuffer: undefined,
       fileName: directory_name,
+      error: err.message || String(err),
       fileSize: 0,
     });
   }

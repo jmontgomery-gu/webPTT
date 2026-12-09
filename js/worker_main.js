@@ -7,10 +7,14 @@
  * @returns {@type string}  name - sub-tile written
  */
 async function timedWrite(meta_data, slice_name, tile_buff_stack){
-
-    const file_name = await writeData(meta_data, slice_name, tile_buff_stack);
-
-    return file_name;
+    try {
+        return await writeData(meta_data, slice_name, tile_buff_stack);
+    } catch (error) {
+        console.error(`Could not write subtile ${slice_name}:`, error);
+        const storageError = new Error(error.message || String(error));
+        storageError.stage = "storage";
+        throw storageError;
+    }
 }
 
 /**
@@ -135,8 +139,8 @@ async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
  * @param {@type Object} params -- parameters passed from parent
  */
 self.onmessage = async function(params){
-
-    //let meta_data = await getMetaData();
+    const panel = params.data.meta.filename;
+    let stage = "preparation";
     try{
         const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
         //const origin = "https://127.0.0.1:5500/img/LOLA_data/ldem512/";
@@ -147,28 +151,32 @@ self.onmessage = async function(params){
         let offset = 0;
         let file_chunkSize = 0;
         const uu = origin + filename;
+        stage = "download";
         const response = await fetch(uu);
+        if (!response.ok) {
+            stage = "http";
+            throw new Error(`NASA server returned HTTP ${response.status}`);
+        }
         for await(const file_chunk of response.body){
+            if (offset + file_chunk.length > imageBuffer.length) {
+                stage = "incomplete";
+                throw new Error(`Download exceeds expected size of ${imageBuffer.length} bytes`);
+            }
             imageBuffer.set(file_chunk, offset);
             offset += file_chunk.length;
             file_chunkSize = file_chunk.length;
             self.postMessage({mType: 'Status', statusValue: file_chunkSize })
         }
+        if (offset !== imageBuffer.length) {
+            stage = "incomplete";
+            throw new Error(`Incomplete download: received ${offset} of ${imageBuffer.length} bytes`);
+        }
         self.postMessage({mType: "Complete"});
+        stage = "conversion/storage";
         const obj = await getLDEM(params.data.meta, params.data.filename_parts, imageBuffer);
         imageBuffer = null;
-    }
-    catch(err1){
-            console.log(`Error from getLDEM():: ${err1}`);
-            imageBuffer = null;
-            self.close();
-    }
-
-    console.log(params.data.meta.filename);
-    const director_name = params.data.dir_name;
-    
-    // get root directory
-    try{
+        stage = "storage";
+        const director_name = params.data.dir_name;
         const root = await navigator.storage.getDirectory();
 
         // get directory handle
@@ -192,8 +200,15 @@ self.onmessage = async function(params){
         self.close();
     }
     catch(err){
-        console.log(`Error in reading files and sizes in web worker_main: ${err}`);
+        if (err.stage === "storage" || (stage === "conversion/storage" &&
+            (err.name === "QuotaExceededError" || err.name === "NotAllowedError"))) {
+            stage = "storage";
+        }
+        console.error(`Panel ${panel} failed during ${stage}:`, err);
+        self.postMessage({mType: "Error", panel: panel, stage: stage,
+            message: err.message || String(err), name: err.name || "Error"});
         self.close();
+        return;
     }
     
 }

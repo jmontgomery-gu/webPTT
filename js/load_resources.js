@@ -103,7 +103,10 @@ export async function load_resources_main(img_file_name, subtile_file_names){
     const main_wwt = new Worker("./js/worker_main.js");
     const main_rwt = new Worker('./js/worker_read.js');
 
-    const readCompletePromise = new Promise((resolve) => {
+    let downloadStarted = false;
+    let rejectLoad;
+    const readCompletePromise = new Promise((resolve, reject) => {
+        rejectLoad = reject;
         // read worker thread
         let subtile_array = [];
         main_rwt.onmessage = function(message){
@@ -130,22 +133,47 @@ export async function load_resources_main(img_file_name, subtile_file_names){
                     subtile_array.reverse();
                     newTiles = subtile_array;
                     main_rwt.terminate();
+                    main_cwt.terminate();
+                    main_wwt.terminate();
                     resolve();
                 }
 
             }
             else{
-                console.log("Could not read from local storage");
-                main_rwt.terminate();
-                resolve();
+                failLoad("storage", message.data.error || "Could not read panel from local storage");
             }
 
         }
     });
 
+    function failLoad(stage, message) {
+        if (downloadStarted) {
+            counter.endDownload();
+            counter.setZero();
+            downloadStarted = false;
+        }
+        main_cwt.terminate();
+        main_wwt.terminate();
+        main_rwt.terminate();
+        const error = new Error(`${img_file_name}: ${stage}: ${message}`);
+        error.stage = stage;
+        rejectLoad(error);
+    }
+
+    for (const worker of [main_cwt, main_wwt, main_rwt]) {
+        worker.onerror = function(event) {
+            console.error(`Worker failed while loading panel ${img_file_name}:`, event.message);
+            failLoad("worker", event.message || "Unexpected worker error");
+        };
+    }
+
     main_cwt.postMessage({dir_name: img_file_name})
 
     main_cwt.onmessage =  async function(message){
+        if (message.data.error) {
+            failLoad("storage", message.data.error);
+            return;
+        }
         const isAlreadyDownload = await message.data.isAlreadyDownload;
         if( isAlreadyDownload === true){
             main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
@@ -153,9 +181,11 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         else {
              main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: tile_file_names, meta: meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
              counter.startDownload();
+             downloadStarted = true;
              counter.setZero();         
              setTimeout(() => {
-                alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 minutes.\n  Please wait and watch the progress bar at the top of the browswer window.")             
+                if (downloadStarted)
+                    alert("This panel has not yet been downloaded from NASA.\n  The process may take up to 10 minutes.\n  Please wait and watch the progress bar at the top of the browswer window.");
             }, 0);
         }
         //main_cwt.terminate();
@@ -176,10 +206,14 @@ export async function load_resources_main(img_file_name, subtile_file_names){
                 //console.log(value1);
                 //console.log(num_files);
             counter.endDownload();
+            downloadStarted = false;
             counter.setZero();
             main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
                 console.log("main_wwt_onmesssage completed...");
             main_wwt.terminate();
+        }
+        else if(message.data.mType === "Error"){
+            failLoad(message.data.stage, message.data.message);
         }
     }
 

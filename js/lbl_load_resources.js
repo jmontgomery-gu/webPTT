@@ -213,7 +213,10 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     const lbl_main_wwt = new Worker("./js/lbl_worker_main.js");
     const lbl_main_rwt = new Worker('./js/lbl_worker_read.js');
 
-    const readCompletePromise = new Promise((resolve) => {
+    let downloadStarted = false;
+    let rejectLoad;
+    const readCompletePromise = new Promise((resolve, reject) => {
+        rejectLoad = reject;
         // Read Worker Thread
         // 1. reads tile-slice from OPFS
         // 2. Creates array of tile-slices for one HiRes panel
@@ -246,17 +249,38 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
                     subtile_array.reverse();
                     newTiles = subtile_array;
                     lbl_main_rwt.terminate();
+                    lbl_main_cwt.terminate();
+                    lbl_main_wwt.terminate();
                     resolve();
                 }
             }
             else{
-                console.log("Could not read from local storage");
-                lbl_main_rwt.terminate();
-                resolve();
+                failLoad("storage", message.data.error || "Could not read panel from local storage");
             }
 
         }
     });
+
+    function failLoad(stage, message) {
+        if (downloadStarted) {
+            counter.endDownload();
+            counter.setZero(0, marsFileSize);
+            downloadStarted = false;
+        }
+        lbl_main_cwt.terminate();
+        lbl_main_wwt.terminate();
+        lbl_main_rwt.terminate();
+        const error = new Error(`${img_file_name}: ${stage}: ${message}`);
+        error.stage = stage;
+        rejectLoad(error);
+    }
+
+    for (const worker of [lbl_main_cwt, lbl_main_wwt, lbl_main_rwt]) {
+        worker.onerror = function(event) {
+            console.error(`Worker failed while loading panel ${img_file_name}:`, event.message);
+            failLoad("worker", event.message || "Unexpected worker error");
+        };
+    }
 
     //
     // post message to check directory exists worker thread
@@ -267,6 +291,10 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     // check file exist worker thread response
     //
     lbl_main_cwt.onmessage =  async function(message){
+        if (message.data.error) {
+            failLoad("storage", message.data.error);
+            return;
+        }
         const isAlreadyDownload = await message.data.isAlreadyDownload;
         if( isAlreadyDownload === true){
             lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
@@ -277,10 +305,12 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             //
             // init download byte counter filesize 129761280 
             counter.startDownload();
+            downloadStarted = true;
             counter.setZero(0, marsFileSize);
 
             setTimeout(() => {
-                alert("This panel has not yet been downloaded from NASA.\nThe process may take a couple of minutes.\nPlease wait and watch the progress bar at the top of the browswer window.")             
+                if (downloadStarted)
+                    alert("This panel has not yet been downloaded from NASA.\nThe process may take a couple of minutes.\nPlease wait and watch the progress bar at the top of the browswer window.");
             }, 0);             
         }
     }
@@ -303,8 +333,12 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             //console.log(num_files);
             counter.setZero(0, marsFileSize );
             counter.endDownload();
+            downloadStarted = false;
             lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
             lbl_main_wwt.terminate();
+        }
+        else if(message.data.mType === "Error"){
+            failLoad(message.data.stage, message.data.message);
         }
     }
 
