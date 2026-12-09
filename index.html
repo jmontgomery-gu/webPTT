@@ -30,6 +30,22 @@
   </head>
   <body onload="mymain()">
 
+    <dialog id="panelMessageDialog" aria-labelledby="panelMessageTitle" aria-describedby="panelMessageText">
+      <h2 id="panelMessageTitle"></h2>
+      <p id="panelMessageText"></p>
+      <p id="panelCorsHelp" hidden>
+        <a href="https://mybrowseraddon.com/access-control-allow-origin.html" target="_blank" rel="noopener noreferrer">Learn about the CORS extension</a>
+      </p>
+      <p id="panelNoticePreference" hidden>
+        <input type="checkbox" id="suppressDownloadNotices">
+        <label for="suppressDownloadNotices">Don't show download notices again</label>
+      </p>
+      <form method="dialog">
+        <button type="submit" value="ok" autofocus>OK</button>
+        <button type="submit" value="cancel" id="panelMessageCancel" hidden>Cancel</button>
+      </form>
+    </dialog>
+
     <div class="grid-container" id="grid">
       <div class="title">
         <div class="w3-container" style="text-align: center">
@@ -152,6 +168,11 @@
           <p class="settingsText">
           <input type="checkbox" id="showDownloadIndicators">
           <label for="showDownloadIndicators">Show undownloaded panel indicators</label>
+          </p>
+
+          <p class="settingsText">
+          <input type="checkbox" id="showDownloadNotices" checked>
+          <label for="showDownloadNotices">Show download notices</label>
           </p>
 
           <p class="settingsText"><b>False color gradient:</b>

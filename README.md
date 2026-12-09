@@ -28,6 +28,9 @@ directory is not in browser storage. Select a panel to load it; the marker is no
 separate button. Enable **Show undownloaded panel indicators** in Settings to show
 them; they are hidden by default. A directory can exist even if a download was incomplete.
 
+Download notices can be disabled in the notice dialog and re-enabled in Settings.
+The preference is saved in browser storage; panel-load errors are always shown.
+
 ## Notes
 - Ensure you have a stable internet connection for optimal performance.
 - For best results, use modern web browsers such as Google Chrome, Mozilla Firefox, or Microsoft Edge.
