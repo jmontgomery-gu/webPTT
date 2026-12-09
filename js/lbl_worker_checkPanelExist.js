@@ -14,8 +14,13 @@ self.onmessage = async function(params){
         
     }
     catch(err){
+        if (err.name === "NotFoundError") {
             console.log("Need to download NASA IMG.");
             self.postMessage({isAlreadyDownload: false});
+        } else {
+            console.error("Could not check panel storage:", err);
+            self.postMessage({error: err.message || String(err)});
+        }
     }
     self.close();
 }

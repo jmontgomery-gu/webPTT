@@ -31,6 +31,10 @@ them; they are hidden by default. A directory can exist even if a download was i
 - WebPTT downloads data directly from NASA servers; please be mindful of data usage policies.
 - This application is intended for educational and research purposes only.
 - A CORS plugin is required to load data from NASA servers.
+- If a panel fails to load, check the message and browser console for details. Download
+  failures can be caused by connectivity or CORS settings; storage failures may involve
+  insufficient space, permissions, or an incomplete cached panel. Clearing this site's
+  browser data removes its cached panels, so use that only as a last resort.
 ## License
 This project is licensed under the GPL-3.0 License. See the LICENSE file for details.
 ## Acknowledgments

@@ -1067,16 +1067,24 @@ function addCanvas() {
       mouse_click_latitude = latitude;
 
       // Show the requested location immediately while tiles are loading.
+      const previousCenter = viewCenter_hiRes.slice();
+      const previousRendering3D = rendering3D;
       rendering3D = false;
       viewCenter_hiRes = [longitude, latitude];
       drawScene_hiRes();
 
       // Wait for the tile load to finish, then re-assert the exact requested
       // coordinates so that initTextures_hiRes cannot overwrite them.
-      await initTextures_hiRes(
+      const loaded = await initTextures_hiRes(
         panelKey(latitude, longitude, DpanelHeightLat(), DpanelWidthLon() ),
         true
       );
+      if (!loaded) {
+        viewCenter_hiRes = previousCenter;
+        rendering3D = previousRendering3D;
+        drawScene_hiRes();
+        return;
+      }
       viewCenter_hiRes = [longitude, latitude];
       drawScene_hiRes();
     }
@@ -4796,8 +4804,6 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
   // .....the "bin" height-map data, and the OpenGL data.  The OpenGL data will be null on this
   // ......return and will be filled in the next for loop.
 
-  curPanel = newPanelKey;
-
   // load module to compute panel coordinates
   let calculate_img_name = await import('./calculate_img.js');
 
@@ -4813,18 +4819,34 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
   // two parts (1) Download NASA Gridded .img Panel
   // (2) return sub-tiles comprising selected quarter-panel
 
-  let load_resource = null;
-  let res = null;
-  if (curBodyData.bodyName == "Moon")
-  {
-    load_resource = await import('./load_resources.js');
-    res = await load_resource.load_resources_main(fn, sub_tile_file_names);
+  try {
+    if (curBodyData.bodyName == "Moon") {
+      const load_resource = await import('./load_resources.js');
+      await load_resource.load_resources_main(fn, sub_tile_file_names);
+    }
+    else if (curBodyData.bodyName == "Mars") {
+      const load_resource = await import('./lbl_load_resources.js');
+      await load_resource.lbl_load_resources_main(fn, sub_tile_file_names);
+    }
+  } catch (error) {
+    console.error(`Could not load NASA panel ${fn}:`, error);
+    refreshCachedPanels_nav();
+    let advice = "Please try again.";
+    if (error.stage === "download") {
+      advice = "Check your internet connection and confirm that your CORS extension is enabled and configured for this site.";
+    } else if (error.stage === "incomplete") {
+      advice = "The download was incomplete or had an unexpected size. Check your connection and try again.";
+    } else if (error.stage === "http") {
+      advice = "The NASA server returned an error. Check the browser console for the HTTP status and try again later.";
+    } else if (error.stage === "storage") {
+      advice = "Check available disk space and browser storage permissions. A cached panel may be incomplete.";
+    } else if (error.stage === "conversion/storage") {
+      advice = "The panel could not be processed or saved. Check available disk space and browser storage permissions.";
+    }
+    alert(`Could not load NASA panel ${fn}.\n${advice}\nSee the browser console for details.`);
+    return false;
   }
-  else if (curBodyData.bodyName == "Mars")
-  {
-    load_resource = await import('./lbl_load_resources.js');
-    res = await load_resource.lbl_load_resources_main(fn, sub_tile_file_names);
-  }
+  curPanel = newPanelKey;
   console.log('external resources');
   refreshCachedPanels_nav();
 
@@ -4974,6 +4996,7 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
     );
     gl_hiRes.bindBuffer(gl_hiRes.ARRAY_BUFFER, null);
   }
+  return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
