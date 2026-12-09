@@ -214,6 +214,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     const lbl_main_rwt = new Worker('./js/lbl_worker_read.js');
 
     let downloadStarted = false;
+    let dismissDownloadNotice = () => {};
     let rejectLoad;
     const readCompletePromise = new Promise((resolve, reject) => {
         rejectLoad = reject;
@@ -262,6 +263,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     });
 
     function failLoad(stage, message) {
+        dismissDownloadNotice();
         if (downloadStarted) {
             counter.endDownload();
             counter.setZero(0, marsFileSize);
@@ -300,6 +302,12 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             lbl_main_rwt.postMessage({subtile_file_names: subtile_file_names, img_file_name: img_file_name});
         }
         else {
+            const notice = showPanelDownloadNotice(img_file_name, "128 MB", "a minute or two");
+            dismissDownloadNotice = notice.dismiss;
+            if (!(await notice.confirmed)) {
+                failLoad("cancelled", "Download cancelled by user");
+                return;
+            }
             lbl_main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: lbl_tile_file_names, meta: lbl_meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
             
             //
@@ -307,11 +315,6 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             counter.startDownload();
             downloadStarted = true;
             counter.setZero(0, marsFileSize);
-
-            setTimeout(() => {
-                if (downloadStarted)
-                    alert("This panel has not yet been downloaded from NASA.\nThe process may take a couple of minutes.\nPlease wait and watch the progress bar at the top of the browswer window.");
-            }, 0);             
         }
     }
 
@@ -327,6 +330,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
             console.log("Download Complete.....");
         }
         else if(message.data.mType === "Finished"){
+            dismissDownloadNotice();
             const value1 = await message.data.files;
             const num_files = message.data.num_files;
             //console.log(value1);

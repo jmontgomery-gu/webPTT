@@ -673,6 +673,104 @@ function hideProgress() {
   document.querySelector("#download").style.display = "none";
 }
 
+const downloadNoticePreferenceKey = "webptt.showDownloadNotices";
+const panelMessageDialog = document.getElementById("panelMessageDialog");
+const downloadNoticeSetting = document.getElementById("showDownloadNotices");
+const suppressDownloadNotices = document.getElementById("suppressDownloadNotices");
+const panelMessages = [];
+let currentPanelMessage = null;
+let showDownloadNotices = true;
+
+try {
+  showDownloadNotices = localStorage.getItem(downloadNoticePreferenceKey) !== "false";
+} catch (error) {
+  console.error("Could not read the download notice preference:", error);
+  alert("Could not read the saved download notice preference. Notices will be shown.");
+}
+downloadNoticeSetting.checked = showDownloadNotices;
+
+function setDownloadNoticePreference(show) {
+  try {
+    localStorage.setItem(downloadNoticePreferenceKey, String(show));
+    showDownloadNotices = show;
+    downloadNoticeSetting.checked = show;
+  } catch (error) {
+    console.error("Could not save the download notice preference:", error);
+    downloadNoticeSetting.checked = showDownloadNotices;
+    alert("Could not save the download notice preference. Please check browser storage settings.");
+  }
+}
+
+downloadNoticeSetting.addEventListener("change", () => {
+  setDownloadNoticePreference(downloadNoticeSetting.checked);
+});
+
+window.addEventListener("storage", (event) => {
+  if (event.key === downloadNoticePreferenceKey || event.key === null) {
+    showDownloadNotices = event.key === null || event.newValue !== "false";
+    downloadNoticeSetting.checked = showDownloadNotices;
+  }
+});
+
+function showNextPanelMessage() {
+  if (currentPanelMessage) return;
+  while (panelMessages.length && panelMessages[0].notice && !showDownloadNotices)
+    panelMessages.shift();
+  if (panelMessages.length === 0) return;
+  currentPanelMessage = panelMessages.shift();
+  document.getElementById("panelMessageTitle").textContent = currentPanelMessage.title;
+  document.getElementById("panelMessageText").textContent = currentPanelMessage.text;
+  document.getElementById("panelCorsHelp").hidden = !currentPanelMessage.corsHelp;
+  document.getElementById("panelNoticePreference").hidden = !currentPanelMessage.notice;
+  suppressDownloadNotices.checked = false;
+  document.getElementById("panelMessageCancel").hidden = !currentPanelMessage.confirm;
+  panelMessageDialog.returnValue = "";
+  panelMessageDialog.showModal();
+}
+
+panelMessageDialog.addEventListener("close", () => {
+  const message = currentPanelMessage;
+  const confirmed = panelMessageDialog.returnValue === "ok";
+  if (message.notice && !message.cancelled && (!message.confirm || confirmed) &&
+      suppressDownloadNotices.checked) {
+    setDownloadNoticePreference(false);
+  }
+  currentPanelMessage = null;
+  if (message.onResult) message.onResult(message.cancelled ? false : confirmed);
+  showNextPanelMessage();
+});
+
+function showPanelMessage(message) {
+  panelMessages.push(message);
+  showNextPanelMessage();
+  return () => {
+    const index = panelMessages.indexOf(message);
+    if (index !== -1) {
+      panelMessages.splice(index, 1);
+      if (message.onResult) message.onResult(false);
+    }
+    if (currentPanelMessage === message && panelMessageDialog.open) {
+      message.cancelled = true;
+      panelMessageDialog.close();
+    }
+  };
+}
+
+// Resolves true if the download should proceed, false if the user cancelled.
+function showPanelDownloadNotice(panel, size, duration) {
+  if (!showDownloadNotices) return {confirmed: Promise.resolve(true), dismiss: () => {}};
+  let onResult;
+  const confirmed = new Promise((resolve) => { onResult = resolve; });
+  const dismiss = showPanelMessage({
+    title: "Downloading NASA panel",
+    text: `Panel ${panel} has not yet been downloaded (about ${size}). Downloading and processing may take ${duration}. Watch the progress bar at the top of the window once it starts.`,
+    notice: true,
+    confirm: true,
+    onResult
+  });
+  return {confirmed, dismiss};
+}
+
 function OnSettingsClose()
 {
   document.getElementById("settingsForm").style.display="none";
@@ -4842,8 +4940,12 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
       await load_resource.lbl_load_resources_main(fn, sub_tile_file_names);
     }
   } catch (error) {
-    console.error(`Could not load NASA panel ${fn}:`, error);
     refreshCachedPanels_nav();
+    if (error.stage === "cancelled") {
+      console.log(`Download of NASA panel ${fn} cancelled by user.`);
+      return false;
+    }
+    console.error(`Could not load NASA panel ${fn}:`, error);
     let advice = "Please try again.";
     if (error.stage === "download") {
       advice = "Check your internet connection and confirm that your CORS extension is enabled and configured for this site.";
@@ -4856,7 +4958,11 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
     } else if (error.stage === "conversion/storage") {
       advice = "The panel could not be processed or saved. Check available disk space and browser storage permissions.";
     }
-    alert(`Could not load NASA panel ${fn}.\n${advice}\nSee the browser console for details.`);
+    showPanelMessage({
+      title: "Could not load NASA panel",
+      text: `Panel ${fn}: ${advice} See the browser console for details.`,
+      corsHelp: error.stage === "download"
+    });
     return false;
   }
   curPanel = newPanelKey;

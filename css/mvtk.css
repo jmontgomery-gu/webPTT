@@ -133,3 +133,15 @@ h3 {
 .settingsText { margin-left: 20px; }
 
 .settingsTab { margin-left: 40px; }
+
+#panelMessageDialog {
+  max-width: min(30em, 85vw);
+  padding: 1.5em;
+  background: #101010;
+  color: #fff;
+  border: 2px solid #96029b;
+}
+
+#panelMessageDialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+#panelMessageDialog a { color: #b9d5ff; }
+#panelMessageDialog form { text-align: right; }
