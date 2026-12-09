@@ -1795,7 +1795,7 @@ function PrintAreaStatistics()
       return new LatLng(coord.lat, coord.lng);
     });
 
-    var area = computeArea(latLngs);
+    var area = computeArea(latLngs, curBodyData.referenceRadius);
 
     coords = [];
     for (let i = 0; i < areaEllipseVertices.length; i+=3)
@@ -1804,7 +1804,7 @@ function PrintAreaStatistics()
     latLngs = coords.map(function(coord) {
       return new LatLng(coord.lat, coord.lng);
     });
-    var ellipseArea = computeArea(latLngs);
+    var ellipseArea = computeArea(latLngs, curBodyData.referenceRadius);
     var ellipseData = HeightStatisticsInEllipse(1.0 / 256.0);  // two pixels buffer on border given 512ppd
 
     LogNewParagraph();
