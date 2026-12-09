@@ -52,6 +52,8 @@ var profileFragSource = `#version 300 es
 precision highp float;
 uniform sampler2D heightMap;
 uniform float dataUnits;
+uniform vec4 tileBounds;
+uniform bool texInverted;
 
 in vec2 LongLat;
 in float Dist;
@@ -60,8 +62,11 @@ out vec4 fragColor;
 void main(void)
 {
   float height = texture(heightMap, LongLat).r;
+  float lon = mix(tileBounds.x, tileBounds.y, LongLat.x);
+  float latUV = texInverted ? 1.0 - LongLat.y : LongLat.y;
+  float lat = mix(tileBounds.z, tileBounds.w, latUV);
 
-  fragColor = vec4(Dist / 1000.0, height * dataUnits, 0.0, 1.0);
+  fragColor = vec4(Dist / 1000.0, height * dataUnits, lat, lon);
 }
 `;
 
@@ -2214,7 +2219,11 @@ async function saveExportFile(handle, data) {
     await writable.close();
   }
   catch (error) {
-    await writable.abort();
+    try {
+      await writable.abort();
+    } catch (abortError) {
+      console.warn("Could not abort file write:", abortError);
+    }
     throw error;
   }
 }
@@ -2820,32 +2829,36 @@ async function SaveProfile()
 {
   if (profileGraphPoints.length > 0) 
   {
-    var csvData = 'distance_km,elevation_m\n';
+    var csvData = 'latitude,longitude,distance_km,elevation_m\n';
     for (let i = 0; i < profileGraphPoints.length; i++)
     {
-      csvData += profileGraphPoints[i][0] + ',' + 
+      csvData += profileGraphPoints[i][2] + ',' +
+                 profileGraphPoints[i][3] + ',' +
+                 profileGraphPoints[i][0] + ',' +
                  profileGraphPoints[i][1] + '\n';
     }
 
-    var blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
-    var url = URL.createObjectURL(blob);
+    try {
+      let handle;
+      try {
+        handle = await showSaveFilePicker({
+          suggestedName: "profile_data.csv",
+          startIn: "downloads",
+          types: [{
+              description: "Comma delimited file",
+              accept: {'text/csv': ['.csv']},
+          }],
+        });
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        throw error;
+      }
 
-    var fileName = "profile_data.csv";
-
-    const handle = await showSaveFilePicker({
-      suggestedName: fileName,
-      startIn: "downloads",
-      types: [{
-          description: "Comma delimited file",
-          accept: {'text/csv': ['.csv']},
-      }],
-    });
-    
-    var pom = document.createElement('a');
-    pom.href = url;
-
-    pom.setAttribute('download', handle.name);
-    pom.click();
+      await saveExportFile(handle, csvData);
+    } catch (error) {
+      console.error("Profile export failed:", error);
+      alert("Export failed: " + error.message);
+    }
   }
   else
     alert("Please generate a profile before attempting to export");
@@ -5445,6 +5458,8 @@ function renderHeightProfile(gl, maxSize) {
   var uPMatrix = gl.getUniformLocation(profileProgram, "uPMatrix");
   var uTex = gl.getUniformLocation(profileProgram, "heightMap");
   var uDataUnits = gl.getUniformLocation(profileProgram, "dataUnits");
+  var uTileBounds = gl.getUniformLocation(profileProgram, "tileBounds");
+  var uTexInverted = gl.getUniformLocation(profileProgram, "texInverted");
 
   gl.uniformMatrix4fv(uPMatrix, false, pMatrix);
   gl.uniform1f(uDataUnits, curBodyData.dataUnits);
@@ -5453,8 +5468,12 @@ function renderHeightProfile(gl, maxSize) {
   gl.bindBuffer(gl.ARRAY_BUFFER, profileVertBuffer);
 
   for (let i = 0; i < profileData.length; i++) {
+    const tile = profileData[i][0];
+    gl.uniform4f(uTileBounds, tile.longitude_min, tile.longitude_max,
+      tile.latitude_min, tile.latitude_max);
+    gl.uniform1i(uTexInverted, tile.tex_inverted ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, profileData[i][0].tex_object);
+    gl.bindTexture(gl.TEXTURE_2D, tile.tex_object);
     gl.uniform1i(uTex, 0);
 
     gl.bufferData(
