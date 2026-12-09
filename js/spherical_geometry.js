@@ -1,6 +1,7 @@
 
 /** @type {number} Earth's radius (at the Equator) of 6378137 meters. */
 // const EARTH_RADIUS = 6378137;
+// Default radius only; callers should pass the current body's radius (curBodyData.referenceRadius).
 const EARTH_RADIUS = 1737400;   // Moon's radius
 
 /**
