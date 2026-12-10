@@ -23,6 +23,14 @@ No installation is required. webPTT is a web-based application and can be access
 Profile CSV exports contain latitude and longitude in degrees, surface distance in
 kilometers, and elevation in meters, in that column order.
 
+Rectangle exports describe the Moon's IAU_2015:30100 and Mars's IAU_2015:49900
+spherical geographic coordinate systems. CSV and ASCII grid exports include a WKT
+`.prj` sidecar; GeoTIFF records the IAU identifier in its geographic CRS citation
+and defines the sphere with user-defined GeoKeys. Some GIS software may not
+automatically identify the GeoTIFF's IAU authority. The Mars export CRS uses the
+IAU sphere radius of 3,396,190 m; WebPTT's analysis calculations continue to use
+the dataset's 3,396,000 m reference sphere.
+
 Black corner triangles on the navigation map indicate that the corresponding NASA source
 directory is not in browser storage. Select a panel to load it; the marker is not a
 separate button. Enable **Show undownloaded panel indicators** in Settings to show
