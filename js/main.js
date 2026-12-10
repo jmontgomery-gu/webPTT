@@ -1604,9 +1604,9 @@ function addCanvas() {
         LogPrint("Profile:");
         let elev1 = getHeightFromTileArray(pathVerts[1], pathVerts[0]);  // pathVerts is a 1d array of triples
         let elev2 = getHeightFromTileArray(pathVerts[4], pathVerts[3]);  // pathVerts is a 1d array of triples
-        LogPrint("Endpoint 1, [Lat: " + (pathVerts[1]).toFixed(2) + ", Lon: " + (pathVerts[0]).toFixed(2) + ", Elev: " + elev1.toFixed(2) + "]", 
+        LogPrint("Endpoint 1, [Lat: " + (pathVerts[1]).toFixed(4) + ", Lon: " + (pathVerts[0]).toFixed(4) + ", Elev: " + elev1.toFixed(2) + "]", 
                  12, "yellow");
-        LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(2) + ", Lon: " + (pathVerts[3]).toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 
+        LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(4) + ", Lon: " + (pathVerts[3]).toFixed(4) + ", Elev: " + elev2.toFixed(2) + "]", 
                  12, "yellow");
 
         UpdateDownloadButtonVisibility();
@@ -1809,10 +1809,10 @@ function PrintAreaStatistics()
 
     LogNewParagraph();
     LogPrint("Selected Rectangle: ");
-    LogPrint("Lower Left: " + "[Lat: " + Math.min(areaRectVertices[1], areaRectVertices[7]).toFixed(2) + 
-                            ", Lon: " + Math.min(areaRectVertices[0], areaRectVertices[6]).toFixed(2) + "]", 12);
-    LogPrint("Upper Right: " + "[Lat: " + Math.max(areaRectVertices[1], areaRectVertices[7]).toFixed(2) + 
-                          ", Lon: " + Math.max(areaRectVertices[0], areaRectVertices[6]).toFixed(2) + "]", 12);
+    LogPrint("Lower Left: " + "[Lat: " + Math.min(areaRectVertices[1], areaRectVertices[7]).toFixed(4) + 
+                            ", Lon: " + Math.min(areaRectVertices[0], areaRectVertices[6]).toFixed(4) + "]", 12);
+    LogPrint("Upper Right: " + "[Lat: " + Math.max(areaRectVertices[1], areaRectVertices[7]).toFixed(4) + 
+                          ", Lon: " + Math.max(areaRectVertices[0], areaRectVertices[6]).toFixed(4) + "]", 12);
     LogPrint("Box Area = " + (area / 1000000).toFixed(2) + " km^2", 12); 
     LogPrint("Ellipse Area = " + (ellipseArea / 1000000).toFixed(2) + " km^2", 12); 
     LogPrint("Ellipse Volume (relative to average edge elevation) = " + Math.abs(ellipseArea * (ellipseData.aveEdgeHeight - ellipseData.aveHeight) / 1000000000).toFixed(2) + " km^3", 12);
@@ -3316,7 +3316,7 @@ function drawScene_hiRes() {
                                false, 0, 0);
   gl_hiRes.drawArrays(gl_hiRes.TRIANGLES, 0, 6);
 
-  var textMin = "Lat: " + minLat.toFixed(2) + ", Lon: " + minLon.toFixed(2);
+  var textMin = "Lat: " + minLat.toFixed(3) + ", Lon: " + minLon.toFixed(3);
   ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
   ctx.fillText(textMin, textCanvas.width / 2, textCanvas.height / 2);
 
@@ -3327,7 +3327,7 @@ function drawScene_hiRes() {
   ctx.textBaseline = "middle";
   ctx.font = "24px Arial";
 
-  var textMax = "Lat: " + maxLat.toFixed(2) + ", Lon: " + maxLon.toFixed(2);
+  var textMax = "Lat: " + maxLat.toFixed(3) + ", Lon: " + maxLon.toFixed(3);
   ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
   ctx.fillText(textMax, textCanvas.width / 2, textCanvas.height / 2);
 
@@ -3375,7 +3375,7 @@ function drawScene_hiRes() {
     
     if (curElev > -999999)
     {
-      var textMax = "Lat: " + bannerCurLat.toFixed(2) + ", Lon: " + bannerCurLon.toFixed(2) + ", Elev: " + curElev.toFixed(2);
+      var textMax = "Lat: " + bannerCurLat.toFixed(3) + ", Lon: " + bannerCurLon.toFixed(3) + ", Elev: " + curElev.toFixed(2);
       ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
       ctx.fillText(textMax, textCanvas.width / 2, textCanvas.height / 2);
     
@@ -5735,8 +5735,8 @@ function CreateProfileGraph(graphData) {
           let lat2 = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct2;
           let lon2 = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct2;
           elev2 = getHeightFromTileArray(lat2, lon2);
-          LogPrint("Slope point 1: [Lat: " + lat1.toFixed(3) + ", Lon: " + lon1.toFixed(2) + ", Elev: " + elev1.toFixed(2) + "]", 24);
-          LogPrint("Slope point 2: [Lat: " + lat2.toFixed(3) + ", Lon: " + lon2.toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 24);
+          LogPrint("Slope point 1: [Lat: " + lat1.toFixed(3) + ", Lon: " + lon1.toFixed(3) + ", Elev: " + elev1.toFixed(2) + "]", 24);
+          LogPrint("Slope point 2: [Lat: " + lat2.toFixed(3) + ", Lon: " + lon2.toFixed(3) + ", Elev: " + elev2.toFixed(2) + "]", 24);
           LogPrint("Change in elevation: " + ((profileSlopePoints[1].y - profileSlopePoints[0].y)).toFixed(2) + "m", 24);
           LogPrint("Distance along surface: " + (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x)).toFixed(2) + "m", 24);
           LogPrint("Slope: " + (slope).toFixed(2), 24); 
@@ -5788,7 +5788,7 @@ function CreateProfileGraph(graphData) {
           .join("text")
           .call(text => text
             .selectAll("tspan")
-            .data(["", "Lat: " + lat.toFixed(2) + ", Lon: " + lon.toFixed(2) + ", Elevation: " + elev.toFixed(2) + "m"])
+            .data(["", "Lat: " + lat.toFixed(3) + ", Lon: " + lon.toFixed(3) + ", Elevation: " + elev.toFixed(2) + "m"])
             .join("tspan")
               .attr("x", 10)
               .attr("y", (_, i) => `${i * 1.1}em`)
@@ -5885,9 +5885,9 @@ function CreateProfileGraph(graphData) {
           LogPrint("Profile:");
           let elev1 = getHeightFromTileArray(pathVerts[1], pathVerts[0]);  // pathVerts is a 1d array of triples
           let elev2 = getHeightFromTileArray(pathVerts[4], pathVerts[3]);  // pathVerts is a 1d array of triples
-          LogPrint("Endpoint 1, [Lat: " + (pathVerts[1]).toFixed(2) + ", Lon: " + (pathVerts[0]).toFixed(2) + ", Elev: " + elev1.toFixed(2) + "]", 
+          LogPrint("Endpoint 1, [Lat: " + (pathVerts[1]).toFixed(4) + ", Lon: " + (pathVerts[0]).toFixed(4) + ", Elev: " + elev1.toFixed(2) + "]", 
                    12, "yellow");
-          LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(2) + ", Lon: " + (pathVerts[3]).toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 
+          LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(4) + ", Lon: " + (pathVerts[3]).toFixed(4) + ", Elev: " + elev2.toFixed(2) + "]", 
                    12, "yellow");
         }
   //         return x(d[0]);

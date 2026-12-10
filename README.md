@@ -34,6 +34,22 @@ them; they are hidden by default. A directory can exist even if a download was i
 - WebPTT downloads data directly from NASA servers; please be mindful of data usage policies.
 - This application is intended for educational and research purposes only.
 - A CORS plugin is required to load data from NASA servers.
+<<<<<<< Updated upstream
+=======
+- If a panel fails to load, check the message and browser console for details. Download
+  failures can be caused by connectivity or CORS settings; storage failures may involve
+  insufficient space or permissions. A failed download removes its partial panel data, and
+  an interrupted one (for example a closed tab) is detected and removed the next time the
+  panel is loaded, then downloaded again. Only one tab can download a given panel at a time.
+- Distances, areas and volumes are computed on a sphere using each body's reference radius
+  (Moon 1737.4 km, Mars 3396.0 km, the radii in the NASA data labels). Mars is noticeably
+  flattened (polar radius about 20 km smaller than equatorial), and MOLA elevations are
+  relative to the areoid, not to that sphere. At mid latitudes this means Mars distances may
+  be off by roughly 0.1% and areas by roughly 0.2%, growing to about 0.6% in distance toward
+  the poles. The Moon is nearly spherical, so the effect there is negligible. Use a consistent
+  radius when comparing results, and treat these figures as approximate. A more accurate
+  treatment (a latitude-dependent radius or ellipsoidal geometry) is under consideration.
+>>>>>>> Stashed changes
 ## License
 This project is licensed under the GPL-3.0 License. See the LICENSE file for details.
 ## Acknowledgments
