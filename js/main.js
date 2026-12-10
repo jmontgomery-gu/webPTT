@@ -436,6 +436,7 @@ var moonData = {
   datasetName: "LOLA", 
   eqMetersPerDegree: 30323.0,
   referenceRadius: 1737400,
+  exportCRS: { code: 30100, radius: 1737400 },
   elevationMin: -9128.0,
   elevationMax: 10778.0,
   dataUnits: .5, // In half-meters
@@ -454,6 +455,7 @@ var marsData = {
   datasetName: "MOLA",
   eqMetersPerDegree: 59245.0,
   referenceRadius: 3396000,
+  exportCRS: { code: 49900, radius: 3396190 },
   elevationMin: -8208.0,
   elevationMax: 21249.0,
   dataUnits: 1.0,  // In meters 
@@ -1974,8 +1976,8 @@ const exportSettings = {
  * @property {string} body
  *   Planetary body.
  *
- * @property {number} referenceRadius
- *   Reference sphere radius in meters.
+ * @property {{code: number, radius: number}} exportCRS
+ *   IAU 2015 geographic CRS code and sphere radius in meters.
  *
  * @property {string} elevationUnits
  *   Elevation units.
@@ -2039,14 +2041,16 @@ function getExportFileName(bounds, extension = "csv") {
 function exportPRJ(grid) {
 
   const body = grid.body;
-  const radius = grid.referenceRadius;
+  const { code, radius } = grid.exportCRS;
+  const crsName = `${body} (2015) - Sphere / Ocentric`;
 
   const wkt =
-    `GEOGCS["${body} planetary geographic coordinates",` +
-      `DATUM["${body}_reference_sphere",` +
-        `SPHEROID["${body}_sphere",${radius},0]],` +
+    `GEOGCS["${crsName}",` +
+      `DATUM["${body} (2015) - Sphere",` +
+        `SPHEROID["${body} (2015) - Sphere",${radius},0]],` +
       `PRIMEM["Reference_meridian",0],` +
-      `UNIT["degree",0.0174532925199433]]`;
+      `UNIT["degree",0.0174532925199433],` +
+      `AUTHORITY["IAU_2015","${code}"]]`;
 
   return new Blob(
     [wkt + "\n"],
@@ -2554,7 +2558,7 @@ function extractRectangleGrid(bounds) {
     noData: exportSettings.noData,
 
     body: curBodyData.bodyName,
-    referenceRadius: curBodyData.referenceRadius,
+    exportCRS: curBodyData.exportCRS,
     elevationUnits: exportSettings.elevationUnits
   };
 }
@@ -2746,7 +2750,7 @@ async function exportASC(grid, writable, onProgress = null) {
  * available as a global object.
  *
  * IMPORTANT:
- * This uses a user-defined spherical planetary CRS.
+ * GeoTIFF GeoKeys use a user-defined CRS with the IAU identifier in the citation.
  * Validate the resulting CRS and RasterPixelIsPoint
  * interpretation using GDAL/QGIS before scientific use.
  *
@@ -2773,6 +2777,26 @@ async function exportGeoTIFF(grid, writable, onProgress = null)
 
   const north =
     grid.south + (grid.height - 1) * grid.deltaLat;
+  const { code, radius } = grid.exportCRS;
+  const citation = `${grid.body} (2015) - Sphere / Ocentric (IAU_2015:${code})|`;
+
+  // The geotiff.js writer does not encode every GeoKey type, so supply the
+  // directory explicitly. IAU codes are not EPSG GeoKey values.
+  const geoKeyDirectory = [
+    1, 1, 0, 12,
+    1024, 0, 1, 2,                  // Geographic model
+    1025, 0, 1, 2,                  // PixelIsPoint
+    2048, 0, 1, 32767,              // User-defined geographic CRS
+    2049, 34737, citation.length, 0, // Geographic CRS citation
+    2050, 0, 1, 32767,              // User-defined datum
+    2051, 0, 1, 32767,              // User-defined prime meridian
+    2052, 0, 1, 9001,               // Metres
+    2054, 0, 1, 9102,               // Degrees
+    2056, 0, 1, 32767,              // User-defined ellipsoid
+    2057, 34736, 1, 0,              // Semi-major axis
+    2058, 34736, 1, 1,              // Semi-minor axis
+    2061, 34736, 1, 2               // Prime meridian longitude
+  ];
 
   const metadata = {
     width: grid.width,
@@ -2794,19 +2818,10 @@ async function exportGeoTIFF(grid, writable, onProgress = null)
       grid.west, north, 0
     ],
 
-    GTModelTypeGeoKey: 2,          // Geographic
-    GTRasterTypeGeoKey: 2,         // PixelIsPoint
-    GeographicTypeGeoKey: 32767,  // User-defined
-    GeogAngularUnitsGeoKey: 9102, // Degrees
-
-    GeogSemiMajorAxisGeoKey:
-      grid.referenceRadius,
-
-    GeogSemiMinorAxisGeoKey:
-      grid.referenceRadius,
-
-    GeogCitationGeoKey:
-      `${grid.body} planetary geographic coordinates`,
+    GeographicTypeGeoKey: 32767, // Prevent the writer's WGS 84 default.
+    GeoKeyDirectory: geoKeyDirectory,
+    GeoAsciiParams: citation,
+    GeoDoubleParams: [radius, radius, 0],
 
     GDAL_NODATA: String(grid.noData)
   };
@@ -5735,11 +5750,11 @@ function CreateProfileGraph(graphData) {
           let lat2 = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct2;
           let lon2 = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct2;
           elev2 = getHeightFromTileArray(lat2, lon2);
-          LogPrint("Slope point 1: [Lat: " + lat1.toFixed(3) + ", Lon: " + lon1.toFixed(3) + ", Elev: " + elev1.toFixed(2) + "]", 24);
-          LogPrint("Slope point 2: [Lat: " + lat2.toFixed(3) + ", Lon: " + lon2.toFixed(3) + ", Elev: " + elev2.toFixed(2) + "]", 24);
+          LogPrint("Slope point 1: [Lat: " + lat1.toFixed(4) + ", Lon: " + lon1.toFixed(4) + ", Elev: " + elev1.toFixed(2) + "]", 24);
+          LogPrint("Slope point 2: [Lat: " + lat2.toFixed(4) + ", Lon: " + lon2.toFixed(4) + ", Elev: " + elev2.toFixed(2) + "]", 24);
           LogPrint("Change in elevation: " + ((profileSlopePoints[1].y - profileSlopePoints[0].y)).toFixed(2) + "m", 24);
           LogPrint("Distance along surface: " + (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x)).toFixed(2) + "m", 24);
-          LogPrint("Slope: " + (slope).toFixed(2), 24); 
+          LogPrint("Slope: " + (slope).toFixed(3) + " or " + (Math.atan(slope)*180/Math.PI).toFixed(2) + " degrees", 24); 
         }  
       }
     }
