@@ -592,6 +592,7 @@ var bannerTextureObj = null;
 var bannerShowCursorLoc = true;   // Will default to false, but then we will have a button for it at the side.
 var bannerCurLat = 0.0;
 var bannerCurLon = 0.0;
+var ctrlPressed = false;  // This is used to determine whether to show the cursor location banner in the hi-res window
 
 // Data for profile curves
 var pathProgram_hiRes = [];
@@ -1412,19 +1413,22 @@ function addCanvas() {
   });
 
   canvas_hiRes.addEventListener("mousemove", (event) => {
+    var longitude, latitude;
+    if (!rendering3D)
+    {
+          const rect = canvas_hiRes.getBoundingClientRect();
+          var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
+          var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
+          longitude = ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 + viewLonMin;
+          latitude = (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 + viewLatMin;
+          bannerCurLon = longitude; 
+          bannerCurLat = latitude; 
+    }
+
     if (event.button == 0)
     {
       if (curMode == navMode) {
         // Record the current latitude and longitude of the cursor for the current data banner.
-        const rect = canvas_hiRes.getBoundingClientRect();
-        var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-        var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
-        bannerCurLon = ((event.clientX - rect.left) / rect.width) 
-                        * viewSize_hiRes * 4 
-                        + viewLonMin;
-        bannerCurLat = (1.0 - (event.clientY - rect.top) / rect.height) 
-                        * viewSize_hiRes * 2 +
-                        viewLatMin;      
         if (panning_hiRes) {
           var disp = [
             (event.clientX - lastMouseLoc_hiRes[0]) / 100.0,
@@ -1447,18 +1451,6 @@ function addCanvas() {
         }
       } else if (curMode == profileMode) {
         if (pathPointMoving >= 0) {
-          const rect = canvas_hiRes.getBoundingClientRect();
-          var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-          var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
-          var longitude =
-            ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
-            viewLonMin;
-          var latitude =
-            (1.0 - (event.clientY - rect.top) / rect.height) *
-              viewSize_hiRes *
-              2 +
-            viewLatMin;
-  
           firstPathPointMoved = true;
   
           pathVerts[3 * pathPointMoving] = longitude;
@@ -1468,17 +1460,7 @@ function addCanvas() {
         }
       } else if (curMode == areaMode) {
         if (!rendering3D)
-        {
-          const rect = canvas_hiRes.getBoundingClientRect();
-          var viewLonMin = viewCenter_hiRes[0] - viewSize_hiRes * 2;
-          var viewLatMin = viewCenter_hiRes[1] - viewSize_hiRes;
-          var longitude =
-            ((event.clientX - rect.left) / rect.width) * viewSize_hiRes * 4 +
-            viewLonMin;
-          var latitude =
-            (1.0 - (event.clientY - rect.top) / rect.height) * viewSize_hiRes * 2 +
-            viewLatMin;
-    
+        {    
           if (areaDefiningCorner)
           {
             areaRectVertices[3] = longitude;
@@ -1778,8 +1760,17 @@ function addCanvas() {
     {
       SaveRectangle();
     }
+    ctrlPressed = event.ctrlKey;
   })
 }
+
+window.addEventListener("keyup", (event) => {
+  ctrlPressed = event.ctrlKey;
+});
+
+window.addEventListener("blur", () => {
+  ctrlPressed = false;
+});
 
 function PrintAreaStatistics()
 {
@@ -3362,7 +3353,7 @@ function drawScene_hiRes() {
   gl_hiRes.drawArrays(gl_hiRes.TRIANGLES, 0, 6);
 
   // Finally, draw the banner for the cursor, but only if the ctrl-key is being held down.
-  if (bannerShowCursorLoc && curMode == navMode)
+if (bannerShowCursorLoc && !rendering3D && (curMode == navMode || ctrlPressed))  
   {
     // Need to track current mouse position on the canvas in mouse move ... even if the button is not pressed :)
     textCanvas = document.getElementById('coordCursor');
@@ -3372,25 +3363,11 @@ function drawScene_hiRes() {
     ctx.textBaseline = "middle";
     ctx.font = "24px Arial";
 
-    // var curElev = -99999999;
-    // for (let i = 0; i < tileArray.length; i++)
-    // {
-    //   let tmpTile = tileArray[i];
-    //   if ((tmpTile.longitude_min <= bannerCurLon && bannerCurLon < tmpTile.longitude_max) && 
-    //       (tmpTile.latitude_min <= bannerCurLat && bannerCurLat < tmpTile.latitude_max))
-    //   {
-    //     var deltaLon = (tile.longitude_max - tile.longitude_min) / tile.columns;
-    //     var deltaLat = (tile.latitude_max - tile.latitude_min) / tile.rows;
-    //     var latID = Math.floor((bannerCurLat - tmpTile.latitude_min) / deltaLat);
-    //     var lonID = Math.floor((bannerCurLon - tmpTile.longitude_min) / deltaLon);
-    //     curElev = tmpTile.image_data[tile.columns * (tile.rows - latID) + lonID] / 2;    // z
-    //   }
-    // }
     var curElev = getHeightFromTileArray(bannerCurLat, bannerCurLon);
     
     if (curElev > -999999)
     {
-      var textMax = "Lat: " + bannerCurLat.toFixed(3) + ", Lon: " + bannerCurLon.toFixed(3) + ", Elev: " + curElev.toFixed(2);
+      var textMax = "Lat: " + bannerCurLat.toFixed(4) + ", Lon: " + bannerCurLon.toFixed(4) + ", Elev: " + curElev.toFixed(2);
       ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
       ctx.fillText(textMax, textCanvas.width / 2, textCanvas.height / 2);
     
