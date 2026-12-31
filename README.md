@@ -22,6 +22,16 @@ No installation is required. webPTT is a web-based application and can be access
 
 Profile CSV exports contain latitude and longitude in degrees, surface distance in
 kilometers, and elevation in meters, in that column order.
+Point-to-point slope readouts use the plotted profile samples, including their
+interpolated elevations and coordinates. Displayed values are rounded independently.
+
+Rectangle exports describe the Moon's IAU_2015:30100 and Mars's IAU_2015:49900
+spherical geographic coordinate systems. CSV and ASCII grid exports include a WKT
+`.prj` sidecar; GeoTIFF records the IAU identifier in its geographic CRS citation
+and defines the sphere with user-defined GeoKeys. Some GIS software may not
+automatically identify the GeoTIFF's IAU authority. The Mars export CRS uses the
+IAU sphere radius of 3,396,190 m; WebPTT's analysis calculations continue to use
+the dataset's 3,396,000 m reference sphere.
 
 Black corner triangles on the navigation map indicate that the corresponding NASA source
 directory is not in browser storage. Select a panel to load it; the marker is not a
@@ -41,6 +51,14 @@ The preference is saved in browser storage; panel-load errors are always shown.
   failures can be caused by connectivity or CORS settings; storage failures may involve
   insufficient space, permissions, or an incomplete cached panel. Clearing this site's
   browser data removes its cached panels, so use that only as a last resort.
+- Distances, areas and volumes are computed on a sphere using each body's reference radius
+  (Moon 1737.4 km, Mars 3396.0 km, the radii in the NASA data labels). Mars is noticeably
+  flattened (polar radius about 20 km smaller than equatorial), and MOLA elevations are
+  relative to the areoid, not to that sphere. At mid latitudes this means Mars distances may
+  be off by roughly 0.1% and areas by roughly 0.2%, growing to about 0.6% in distance toward
+  the poles. The Moon is nearly spherical, so the effect there is negligible. Use a consistent
+  radius when comparing results, and treat these figures as approximate. A more accurate
+  treatment (a latitude-dependent radius or ellipsoidal geometry) is under consideration.
 ## License
 This project is licensed under the GPL-3.0 License. See the LICENSE file for details.
 ## Acknowledgments
