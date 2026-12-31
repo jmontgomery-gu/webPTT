@@ -599,7 +599,6 @@ var pathProgram_hiRes = [];
 var pathVerts = [];
 var pathTex = [];
 var profileVerts = [];
-var profileTotalDist = 0.0;  // Total distance for calcualting latitudes and longitudes along path for log output
 var pathVertBuffer = null;
 var pathPointMoving = -1;
 var firstPathPointMoved = true; // this will only be false when moving the initial point of a path.
@@ -2982,7 +2981,7 @@ function getHeightFromTileArray(lat, lon)
       var deltaLat = (tmpTile.latitude_max - tmpTile.latitude_min) / tmpTile.rows;
       var latID = Math.floor((lat - tmpTile.latitude_min) / deltaLat);
       var lonID = Math.floor((lon - tmpTile.longitude_min) / deltaLon);
-      curElev = tmpTile.image_data[tmpTile.columns * (tmpTile.rows - latID) + lonID] * curBodyData.dataUnits;
+      curElev = tmpTile.image_data[tmpTile.columns * (tmpTile.rows - 1 - latID) + lonID] * curBodyData.dataUnits;
     }
   }
   return curElev;
@@ -5402,7 +5401,6 @@ function buildProfileSourceData(maxSize) {
     }
     result.push([tile, profileInput]);
   }
-  profileTotalDist = dLast;
   return result;
 }
 
@@ -5688,7 +5686,11 @@ function CreateProfileGraph(graphData) {
         while(i < profileGraphPoints.length - 1 && profileGraphPoints[i][0] < px)
           i++;
   
-        profileSlopePoints[nSlopePoints] = { x: profileGraphPoints[i][0], y: profileGraphPoints[i][1], color: "red", size: 3 };
+        profileSlopePoints[nSlopePoints] = {
+          x: profileGraphPoints[i][0], y: profileGraphPoints[i][1],
+          lat: profileGraphPoints[i][2], lon: profileGraphPoints[i][3],
+          color: "red", size: 3
+        };
         nSlopePoints++;
   
         var pointGroup = profile_svg.selectAll("circle")
@@ -5710,25 +5712,11 @@ function CreateProfileGraph(graphData) {
         if (nSlopePoints == 2)
         {
           var slope = (profileSlopePoints[1].y - profileSlopePoints[0].y) / (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x));
-          // LogNewParagraph();
-          // LogPrint("Profile:");
-          let elev1 = getHeightFromTileArray(pathVerts[1], pathVerts[0]);  // pathVerts is a 1d array of triples
-          let elev2 = getHeightFromTileArray(pathVerts[4], pathVerts[3]);  // pathVerts is a 1d array of triples
-          // LogPrint("Endpoint 1, [Lat: " + (pathVerts[1]).toFixed(2) + ", Lon: " + (pathVerts[0]).toFixed(2) + ", Elev: " + elev1.toFixed(2) + "]", 
-          //          12, "yellow");
-          // LogPrint("Endpoint 2, [Lat: " + (pathVerts[4]).toFixed(2) + ", Lon: " + (pathVerts[3]).toFixed(2) + ", Elev: " + elev2.toFixed(2) + "]", 
-          //          12, "yellow");
           LogPrint("Point-to-Point Slope:", 12);
-          let distPct1 = profileSlopePoints[0].x / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
-          let distPct2 = profileSlopePoints[1].x / (profileTotalDist / 1000.0);
-          let lat1 = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct1;
-          let lon1 = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct1;
-          elev1 = getHeightFromTileArray(lat1, lon1);
-          let lat2 = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct2;
-          let lon2 = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct2;
-          elev2 = getHeightFromTileArray(lat2, lon2);
-          LogPrint("Slope point 1: [Lat: " + lat1.toFixed(4) + ", Lon: " + lon1.toFixed(4) + ", Elev: " + elev1.toFixed(2) + "]", 24);
-          LogPrint("Slope point 2: [Lat: " + lat2.toFixed(4) + ", Lon: " + lon2.toFixed(4) + ", Elev: " + elev2.toFixed(2) + "]", 24);
+          let point1 = profileSlopePoints[0];
+          let point2 = profileSlopePoints[1];
+          LogPrint("Slope point 1: [Lat: " + point1.lat.toFixed(4) + ", Lon: " + point1.lon.toFixed(4) + ", Elev: " + point1.y.toFixed(2) + "]", 24);
+          LogPrint("Slope point 2: [Lat: " + point2.lat.toFixed(4) + ", Lon: " + point2.lon.toFixed(4) + ", Elev: " + point2.y.toFixed(2) + "]", 24);
           LogPrint("Change in elevation: " + ((profileSlopePoints[1].y - profileSlopePoints[0].y)).toFixed(2) + "m", 24);
           LogPrint("Distance along surface: " + (1000 * (profileSlopePoints[1].x - profileSlopePoints[0].x)).toFixed(2) + "m", 24);
           LogPrint("Slope: " + (slope).toFixed(3) + " or " + (Math.atan(slope)*180/Math.PI).toFixed(2) + " degrees", 24); 
@@ -5754,10 +5742,9 @@ function CreateProfileGraph(graphData) {
         profileSlopePoints[2].color = "orange";
         profileSlopePoints[2].size = 6.0;
 
-        let distPct = profileGraphPoints[i][0] / (profileTotalDist / 1000.0);  // Remember, we divided by 1,000m on the distance scale.
-        let lat = pathVerts[1] + (pathVerts[4] - pathVerts[1]) * distPct;
-        let lon = pathVerts[0] + (pathVerts[3] - pathVerts[0]) * distPct;
-        let elev = getHeightFromTileArray(lat, lon);
+        let lat = profileGraphPoints[i][2];
+        let lon = profileGraphPoints[i][3];
+        let elev = profileGraphPoints[i][1];
    
         var pointGroup = profile_svg.selectAll("circle")
           .data(profileSlopePoints);
