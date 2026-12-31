@@ -1,3 +1,5 @@
+importScripts("panel_storage.js");
+
 /**
  * @brief Calls writeData() to write height data to Local Private Storage
  * 
@@ -40,14 +42,17 @@ async function writeData(meta_data, slice_name, tile_buff_stack){
     const MAX_COLS = 5760;
     const MAX_ROWS = 5760;
 
-    let write_position = 0;
-    for(let row = 0; row < MAX_ROWS; row++){
-        const typedArry2 = tile_buff_stack[row];
-        await write_filehd.write(typedArry2, {at : write_position});
-        write_position += typedArry2.byteLength;
+    try {
+        let write_position = 0;
+        for(let row = 0; row < MAX_ROWS; row++){
+            const typedArry2 = tile_buff_stack[row];
+            await write_filehd.write(typedArry2, {at : write_position});
+            write_position += typedArry2.byteLength;
+        }
+    } finally {
+        // The handle must be closed even on failure so the partial panel can be removed.
+        try { await write_filehd.close(); } catch (closeError) { console.error("Could not close subtile file:", closeError); }
     }
- 
-    await write_filehd.close();
 
     return full_slice_name;
 
@@ -116,7 +121,8 @@ async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
         );
         */
 
-        await Promise.all(
+        // Wait for every write to settle so no handle is still open when a failed panel is removed.
+        const results = await Promise.allSettled(
             tiles.map((tileData, i) => 
                 timedWrite(xml_collection, 
                     lat_name_portion + long_suffix[i], 
@@ -124,6 +130,8 @@ async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
                 )
             )
         );
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
         
     }
 
@@ -133,84 +141,93 @@ async function getLDEM(xml_collection, [lat_prefix, long_suffix], imageBuffer){
 /**
  * Web Worker responsible for:
  * * downloading NASA .img file
- * * parsing .img file into 64 sub-tiles (grouped by quad-panels)
+ * * parsing .img file into 32 sub-tiles (grouped by quad-panels)
  * * write each sub-tile to Local Private Storage
+ * * remove the partially written panel if anything fails
  * 
  * @param {@type Object} params -- parameters passed from parent
  */
 self.onmessage = async function(params){
     const panel = params.data.meta.filename;
+    const director_name = params.data.dir_name;
+    const subtile_names = expectedSubtileNames(params.data.filename_parts);
     let stage = "preparation";
+    let cleanup = "none";
     try{
         const origin = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/";
         //const origin = "https://127.0.0.1:5500/img/LOLA_data/ldem512/";
-
-        // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
-        const filename = params.data.meta.filename + ".img";
-        let imageBuffer = new Uint8Array(2123366400);
-        let offset = 0;
-        let file_chunkSize = 0;
-        const uu = origin + filename;
-        stage = "download";
-        const response = await fetch(uu);
-        if (!response.ok) {
-            stage = "http";
-            throw new Error(`NASA server returned HTTP ${response.status}`);
-        }
-        for await(const file_chunk of response.body){
-            if (offset + file_chunk.length > imageBuffer.length) {
-                stage = "incomplete";
-                throw new Error(`Download exceeds expected size of ${imageBuffer.length} bytes`);
-            }
-            imageBuffer.set(file_chunk, offset);
-            offset += file_chunk.length;
-            file_chunkSize = file_chunk.length;
-            self.postMessage({mType: 'Status', statusValue: file_chunkSize })
-        }
-        if (offset !== imageBuffer.length) {
-            stage = "incomplete";
-            throw new Error(`Incomplete download: received ${offset} of ${imageBuffer.length} bytes`);
-        }
-        self.postMessage({mType: "Complete"});
-        stage = "conversion/storage";
-        const obj = await getLDEM(params.data.meta, params.data.filename_parts, imageBuffer);
-        imageBuffer = null;
-        stage = "storage";
-        const director_name = params.data.dir_name;
         const root = await navigator.storage.getDirectory();
 
-        // get directory handle
-        const sub_dir = await root.getDirectoryHandle(director_name, {create: false});
+        const files = await withPanelLock(director_name, async () => {
+            try {
+                // Another tab may have finished this panel while we waited for the user.
+                const existing = await getPanelStatus(root, director_name, subtile_names, params.data.subtile_bytes);
+                if (existing === "complete") return subtile_names;
+                if (existing === "incomplete" && await removePanel(root, director_name) === "failed") {
+                    throw panelError("An incomplete copy of this panel could not be removed.", "storage");
+                }
 
-        let files = [];
-        
-        // push file names onto array
-        for await(let [fname, fhandle] of sub_dir.entries()){
-            files.push(fname);
-            const access_file = await fhandle.createSyncAccessHandle();
-            const file_size = access_file.getSize();
-            console.log(`${fname} -- size ${file_size}`);
-            access_file.close();
+                // fetch file and post messages about prgress to parent "load_resource_main's main_wwt.onmessage"
+                const filename = params.data.meta.filename + ".img";
+                let imageBuffer = new Uint8Array(2123366400);
+                let offset = 0;
+                let file_chunkSize = 0;
+                const uu = origin + filename;
+                stage = "download";
+                const response = await fetch(uu);
+                if (!response.ok) {
+                    stage = "http";
+                    throw new Error(`NASA server returned HTTP ${response.status}`);
+                }
+                for await(const file_chunk of response.body){
+                    if (offset + file_chunk.length > imageBuffer.length) {
+                        stage = "incomplete";
+                        throw new Error(`Download exceeds expected size of ${imageBuffer.length} bytes`);
+                    }
+                    imageBuffer.set(file_chunk, offset);
+                    offset += file_chunk.length;
+                    file_chunkSize = file_chunk.length;
+                    self.postMessage({mType: 'Status', statusValue: file_chunkSize })
+                }
+                if (offset !== imageBuffer.length) {
+                    stage = "incomplete";
+                    throw new Error(`Incomplete download: received ${offset} of ${imageBuffer.length} bytes`);
+                }
+                self.postMessage({mType: "Complete"});
+                stage = "conversion/storage";
+                const obj = await getLDEM(params.data.meta, params.data.filename_parts, imageBuffer);
+                imageBuffer = null;
+                stage = "storage";
 
-        }
+                if (await getPanelStatus(root, director_name, subtile_names, params.data.subtile_bytes) !== "complete") {
+                    stage = "incomplete";
+                    throw new Error("Panel files are missing or have unexpected sizes after writing");
+                }
+                return subtile_names;
+            } catch (error) {
+                cleanup = await removePanel(root, director_name);
+                throw error;
+            }
+        });
+
         console.log(`web worker thread: ${files}`);
 
         self.postMessage({mType: "Finished", files : files, num_files: files.length});
-        //self.postMessage({files : files, num_files: files.length});
         self.close();
     }
     catch(err){
-        if (err.stage === "storage" || (stage === "conversion/storage" &&
+        if (err.stage === "storage" || err.stage === "busy" || (stage === "conversion/storage" &&
             (err.name === "QuotaExceededError" || err.name === "NotAllowedError"))) {
-            stage = "storage";
+            stage = err.stage === "busy" ? "busy" : "storage";
         }
         console.error(`Panel ${panel} failed during ${stage}:`, err);
         self.postMessage({mType: "Error", panel: panel, stage: stage,
-            message: err.message || String(err), name: err.name || "Error"});
+            message: (err.message || String(err)) + cleanupNote(cleanup), name: err.name || "Error"});
         self.close();
         return;
     }
     
 }
+
 
 

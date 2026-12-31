@@ -4953,8 +4953,10 @@ async function initTextures_hiRes(newPanelKey, centerOnRequestedPoint = true) {
       advice = "The download was incomplete or had an unexpected size. Check your connection and try again.";
     } else if (error.stage === "http") {
       advice = "The NASA server returned an error. Check the browser console for the HTTP status and try again later.";
+    } else if (error.stage === "busy") {
+      advice = "Another browser tab is working on this panel. Try again when it finishes.";
     } else if (error.stage === "storage") {
-      advice = "Check available disk space and browser storage permissions. A cached panel may be incomplete.";
+      advice = "Check available disk space and browser storage permissions. Any partial data is removed automatically the next time the panel is loaded.";
     } else if (error.stage === "conversion/storage") {
       advice = "The panel could not be processed or saved. Check available disk space and browser storage permissions.";
     }

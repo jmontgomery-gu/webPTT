@@ -169,7 +169,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
         };
     }
 
-    main_cwt.postMessage({dir_name: img_file_name})
+    main_cwt.postMessage({dir_name: img_file_name, filename_parts: tile_file_names, subtile_bytes: 5760 * 5760 * 2})
 
     main_cwt.onmessage =  async function(message){
         if (message.data.error) {
@@ -187,7 +187,7 @@ export async function load_resources_main(img_file_name, subtile_file_names){
                  failLoad("cancelled", "Download cancelled by user");
                  return;
              }
-             main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: tile_file_names, meta: meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
+             main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: tile_file_names, subtile_bytes: 5760 * 5760 * 2, meta: meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
              counter.startDownload();
              downloadStarted = true;
              counter.setZero();

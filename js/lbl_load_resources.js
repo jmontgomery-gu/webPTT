@@ -287,7 +287,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
     //
     // post message to check directory exists worker thread
     //
-    lbl_main_cwt.postMessage({dir_name: img_file_name});
+    lbl_main_cwt.postMessage({dir_name: img_file_name, filename_parts: lbl_tile_file_names, subtile_bytes: 5760 * 5632 * 2});
 
     //
     // check file exist worker thread response
@@ -308,7 +308,7 @@ export async function lbl_load_resources_main(img_file_name="megt00n000hb", subt
                 failLoad("cancelled", "Download cancelled by user");
                 return;
             }
-            lbl_main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: lbl_tile_file_names, meta: lbl_meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
+            lbl_main_wwt.postMessage({subtile_file_names: subtile_file_names, filename_parts: lbl_tile_file_names, subtile_bytes: 5760 * 5632 * 2, meta: lbl_meta_data, dir_name: img_file_name, file_names:["file1.dat", "file2.dat"]});
             
             //
             // init download byte counter filesize 129761280 

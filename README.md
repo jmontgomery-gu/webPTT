@@ -39,8 +39,9 @@ The preference is saved in browser storage; panel-load errors are always shown.
 - A CORS plugin is required to load data from NASA servers.
 - If a panel fails to load, check the message and browser console for details. Download
   failures can be caused by connectivity or CORS settings; storage failures may involve
-  insufficient space, permissions, or an incomplete cached panel. Clearing this site's
-  browser data removes its cached panels, so use that only as a last resort.
+  insufficient space or permissions. A failed download removes its partial panel data, and
+  an interrupted one (for example a closed tab) is detected and removed the next time the
+  panel is loaded, then downloaded again. Only one tab can download a given panel at a time.
 ## License
 This project is licensed under the GPL-3.0 License. See the LICENSE file for details.
 ## Acknowledgments
